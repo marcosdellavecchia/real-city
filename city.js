@@ -1,0 +1,51 @@
+import {createFlightLighting} from './arrival.js'
+import {fixedLights,installStreetLighting} from './street-lighting.js'
+import engine from './landing/real-city-option-1-x.js?v=21'
+import {validateLandingSettings} from './landing/option-1-x-background.js'
+import {mergeColorState} from './landing/color-state.js'
+
+export async function loadCity(onFrame) {
+  const [base, midnight, route] = await Promise.all(
+    ['landing-look-fast', 'landing-midnight', 'camera-route'].map(async name => {
+      const response = await fetch('./landing/' + name + '.json')
+      if (!response.ok) throw new Error('Missing ' + name)
+      return response.json()
+    })
+  )
+  const look = mergeColorState(base, midnight.setup)
+  const params = validateLandingSettings(look, engine.DEFAULTS)
+  const lighting = createFlightLighting(params)
+  const city = engine.create({
+    beforeCityRender: lighting.apply,
+    params: {
+      ...params, parallax:0,
+      lights:fixedLights(params.lights,route.standardCamera,engine.lightDirection(0,0)),
+      glitch:0, grainAnimate:false,
+      pixelFlicker:{...params.pixelFlicker, on:false},
+      // This corridor clears the buildings and crosses the initial sightline.
+      train: {...params.train, on:true, animate:true, rails:true,
+        route:'east-west', offset:-168, elevation:80, speed:42, cars:5, phase:.27},
+      dust: {...params.dust, on:true, animate:true, count:460,
+        color:'#8bcfff', size:1.1, opacity:.24, speed:.29}
+    },
+    rasterStyle: {...look.raster, mode:'original'},
+    width: innerWidth, height: innerHeight,
+    assets: new URL('./assets/', import.meta.url).href,
+    files: {'city.glb': new URL('./city-fast.glb', import.meta.url).href},
+    quality:'high', fixedBillboardLayout:true, batchStatic:true,
+    lazyOriginalAds:true, floatTargets:true, skipIntro:true,
+    continuousOrbit:true, pointer:false, autoStart:false,
+    renderScale:.75, maxFps:60, onFrame
+  })
+  document.body.append(city.canvas)
+  await city.ready
+  window.addEventListener('resize', () => city.resize(innerWidth, innerHeight))
+  city.resize(innerWidth, innerHeight)
+  city.setCameraPose(route.standardCamera)
+  const streetLighting = installStreetLighting(city.scene)
+  city.setFlightProgress = progress => {
+    lighting.setProgress(progress)
+    streetLighting(progress)
+  }
+  return city
+}

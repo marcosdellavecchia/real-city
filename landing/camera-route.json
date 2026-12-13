@@ -1,0 +1,182 @@
+{
+  "version": 2,
+  "kind": "real-city-camera-route",
+  "name": "Opening reveal",
+  "curve": "smooth",
+  "standardCamera": {
+    "position": [
+      204.01043010135356,
+      537.158736975892,
+      -1625.3665830781722
+    ],
+    "target": [
+      10.409153358505192,
+      50,
+      14.685010260776808
+    ],
+    "fov": 13.201169000748086,
+    "roll": 0,
+    "filmOffset": -0.2
+  },
+  "opening": {
+    "version": 2,
+    "style": {
+      "on": false,
+      "center": [
+        -103.2429660622208,
+        74.19999999999999,
+        -217.95275163836354
+      ],
+      "radius": 45,
+      "height": 65,
+      "softness": 0.65,
+      "fadeStart": 650,
+      "fadeEnd": 1100,
+      "actorOn": true,
+      "billboardId": "6b7839d6-73ae-47e4-b49e-3b59b7075a6f",
+      "corner": "right",
+      "actorHeight": 5.5,
+      "actorOffset": [
+        0,
+        0,
+        0
+      ],
+      "actorYaw": 83.75199163968229,
+      "mirror": false,
+      "dustCenter": [
+        140.63983886394965,
+        240.3133316850833,
+        -120.39601951208313
+      ],
+      "dustBoxSize": [
+        200,
+        200,
+        200
+      ],
+      "dustBrightness": 6.9,
+      "dustOn": true,
+      "dustCount": 300,
+      "dustSize": 3,
+      "dustOpacity": 1,
+      "dustSpeed": 2,
+      "dustColor": "#5e30eb",
+      "fogOn": true,
+      "fogDensity": 0.35,
+      "fogColor": "#4074ac",
+      "fogUpperColor": "#8ed5ff",
+      "fogPatchiness": 0.8,
+      "fogNoiseScale": 18,
+      "fogSpeed": 0.12,
+      "tint": "#ffffff",
+      "exposure": 0,
+      "contrast": 1,
+      "fillColor": "#4b9aff",
+      "fill": 0
+    },
+    "kind": "real-city-opening-shot",
+    "look": "electric",
+    "name": "Opening shot",
+    "aspect": 1.7777777777777777,
+    "camera": {
+      "position": [
+        754.7646905840791,
+        431.77195844531843,
+        -627.354578361069
+      ],
+      "target": [
+        -118.36966500032025,
+        91.39490078038511,
+        27.22705979775901
+      ],
+      "fov": 5,
+      "roll": 0,
+      "filmOffset": 0
+    },
+    "endCamera": {
+      "position": [
+        204.01043010135356,
+        537.158736975892,
+        -1625.3665830781722
+      ],
+      "target": [
+        10.409153358505192,
+        50,
+        14.685010260776808
+      ],
+      "fov": 13.201169000748086,
+      "roll": 0,
+      "filmOffset": -0.2
+    }
+  },
+  "stops": [
+    {
+      "id": "opening",
+      "name": "Opening frame",
+      "pose": {
+        "position": [
+          754.7646905840791,
+          431.77195844531843,
+          -627.354578361069
+        ],
+        "target": [
+          -118.36966500032025,
+          91.39490078038511,
+          27.22705979775901
+        ],
+        "fov": 5,
+        "roll": 0,
+        "filmOffset": 0
+      },
+      "hold": 0,
+      "travel": 3.1,
+      "ramp": 0.11,
+      "peak": 0.15
+    },
+    {
+      "id": "724487db-6ec0-4b25-a3c0-e0a85d397072",
+      "name": "Around the building",
+      "pose": {
+        "position": [
+          -306.8932850342249,
+          164.52417389429607,
+          -43.194363558771684
+        ],
+        "target": [
+          -47.996591192824226,
+          91.39490078038511,
+          -17.56645035340635
+        ],
+        "fov": 25.8,
+        "roll": 11.9,
+        "filmOffset": 0
+      },
+      "hold": 0,
+      "travel": 2.4,
+      "ramp": 0.3,
+      "peak": 0.27
+    },
+    {
+      "id": "city-view",
+      "name": "Landing view",
+      "pose": {
+        "position": [
+          204.01043010135356,
+          537.158736975892,
+          -1625.3665830781722
+        ],
+        "target": [
+          10.409153358505192,
+          50,
+          14.685010260776808
+        ],
+        "fov": 13.201169000748086,
+        "roll": 0,
+        "filmOffset": -0.2
+      },
+      "hold": 0,
+      "travel": 3,
+      "ramp": 0.3,
+      "peak": 0.5
+    }
+  ]
+}

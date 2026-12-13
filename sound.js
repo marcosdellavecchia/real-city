@@ -1,0 +1,206 @@
+// Night Transit — 120 BPM, 48 bars. The low D pulse stays under the changing
+// harmony. Each row holds a bass note and three voices for the brass.
+const beat = 60 / 120
+const chords = [
+  [38,45,50,53], [38,45,50,53], [38,46,50,55], [38,46,50,55],
+  [34,41,46,53], [34,41,46,52], [36,43,48,55], [33,40,49,52]
+]
+const accents = [0,3,6,8,11,14]
+const phrase = [62,0,65,0,64,0,60,61]
+const hz = note => 440 * 2 ** ((note-69)/12)
+
+export function createMix(ctx) {
+  const master = ctx.createGain()
+  master.gain.value = .65
+  master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+  function bus(volume) {
+    const node = ctx.createGain()
+    node.gain.value = volume
+    node.connect(master)
+    return node
+  }
+  const music = bus(.65), effects = bus(.8)
+  const buffer = ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1
+
+  function envelope(out,time,duration,peak,attack) {
+    const node = ctx.createGain()
+    node.gain.setValueAtTime(0,time)
+    node.gain.linearRampToValueAtTime(peak,time+attack)
+    node.gain.exponentialRampToValueAtTime(.00001,time+duration)
+    node.connect(out)
+    return node
+  }
+  function tone(out,time,type,freq,seconds,level,end=freq,attack=.008) {
+    const osc=ctx.createOscillator()
+    osc.type=type
+    osc.frequency.setValueAtTime(freq,time)
+    osc.frequency.exponentialRampToValueAtTime(end,time+seconds)
+    const env=envelope(out,time,seconds,level,attack)
+    osc.connect(env)
+    osc.start(time)
+    osc.stop(time+seconds)
+  }
+  function noise(out,time,freq,seconds,level,attack=.003) {
+    const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter()
+    src.buffer=buffer
+    filter.type='bandpass'
+    filter.frequency.value=freq
+    src.connect(filter).connect(envelope(out,time,seconds,level,attack))
+    src.start(time,Math.random())
+    src.stop(time+seconds)
+  }
+  function ambience(freq,pan=false) {
+    const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), volume=ctx.createGain()
+    src.buffer=buffer
+    src.loop=true
+    filter.type='bandpass'
+    filter.frequency.value=freq
+    volume.gain.value=0
+    src.connect(filter).connect(volume)
+    const stereo=pan?ctx.createStereoPanner():null
+    if(stereo)volume.connect(stereo).connect(effects)
+    else volume.connect(effects)
+    src.start()
+    return (level,x=0)=>{
+      volume.gain.setTargetAtTime(level,ctx.currentTime,.12)
+      stereo?.pan.setTargetAtTime(x,ctx.currentTime,.1)
+    }
+  }
+  const motor=ambience(210,true), tires=ambience(930,true)
+  const wind=ambience(420), rail=ambience(115,true), wheels=ambience(1250,true)
+  // Keep percussion and sub mono. Spread the detuned upper voices, then
+  // send their reflections to the opposite side of the stereo field.
+  function layer(pan,cutoff) {
+    const filter=ctx.createBiquadFilter()
+    filter.frequency.value=cutoff
+    const stereo=ctx.createStereoPanner()
+    stereo.pan.value=pan
+    filter.connect(stereo).connect(music)
+    const reflection=ctx.createDelay(), volume=ctx.createGain(), opposite=ctx.createStereoPanner()
+    reflection.delayTime.value=beat*(pan<0 ? .75:.5)
+    volume.gain.value=.22
+    opposite.pan.value=-pan
+    filter.connect(reflection).connect(volume).connect(opposite).connect(music)
+    return filter
+  }
+  const left=layer(-.68,1050), right=layer(.68,1050)
+  const drive=ctx.createBiquadFilter()
+  drive.frequency.value=500
+  drive.Q.value=2
+  drive.connect(music)
+
+  function brass(t,notes,level,length){
+    for(const n of notes){
+      const f=hz(n)
+      tone(left,t,'sawtooth',f*.991,length,level,f*.998,.14)
+      tone(right,t,'sawtooth',f*1.009,length,level,f*1.002,.16)
+    }
+  }
+
+  function playTick(index,t) {
+    const bar=Math.floor(index/16)%48, step=index%16, part=bar%8
+    const [root,...voices]=chords[part]
+    const bridge=bar>=24 && bar<30
+    const peak=bar>=32 && bar<46
+    const build=bar===15 || bar===31 || bar===47
+    const accent=accents.includes(step)
+    const kick=!bridge && step%4===0 && !(build&&step>=12)
+
+    // Deep impact and a short metallic transient. Leave a beat of space
+    // before each new section, with a reversed noise swell into the downbeat.
+    if(kick){
+      tone(music,t,'sine',162,.14,.53,49,.002)
+      tone(music,t+.016,'sine',66,.48,.38,43,.017)
+      noise(music,t,2800,.074,.11)
+    }
+    if(step===0 && part===0){
+      tone(music,t,'sine',60,1.75,.26,29,.025)
+      noise(music,t,3400,1.9,.105,.014)
+    }
+    if(step===0 && part===7)noise(music,t,1250,2.22,.15,1.96)
+    if(!bridge && (step===8 || (peak && (step===4||step===12)))){
+      tone(music,t,'triangle',196,.32,.2,91,.005)
+      noise(music,t,1500,.42,.21)
+      noise(music,t+.021,4300,.22,.12)
+    }
+    if(!bridge && bar>=4 && (step%4===2 || (peak&&step%2===1)))
+      noise(music,t,7200,step%2 ? .075:.18,step%2 ? .038:.082)
+    if(build && step>=8)tone(music,t,'triangle',105,.23,.09+(step-8)*.014,58)
+
+    if(step===0){
+      brass(t,voices,bridge ? .052:.041,3.8)
+      if(part%2===0)tone(music,t,'sine',hz(root),4.4,.15,undefined,.12)
+      if(bridge || peak || (bar>=8&&bar<16)){
+        if(phrase[part])brass(t,[phrase[part],phrase[part]-12],.057,3.35)
+      }
+    }
+    if(bridge || (build&&step>=12))return
+
+    // Syncopated sixteenth notes, with space for the kick on downbeats.
+    const f=hz(root)
+    if(accent || step%2===0){
+      const start=t+(kick ? .047:0)
+      const pitch=f*(accent?1:2)
+      const cutoff=peak?1250:bar<8?480:820
+      drive.frequency.setValueAtTime(accent?cutoff:350,start)
+      drive.frequency.exponentialRampToValueAtTime(155,start+.115)
+      tone(drive,start,'sawtooth',pitch,.32,accent ? .21:.105,pitch*.997,.005)
+      tone(drive,start,'square',pitch*.994,.28,accent ? .069:.032)
+      if(accent)tone(music,start,'sine',f,.42,.22)
+    }
+    if(bar>=8 && accent){
+      const n=voices[accents.indexOf(step)%3]+(peak?12:0)
+      tone(step%2?left:right,t,'sawtooth',hz(n),.31,.081)
+    }
+  }
+
+  let next=ctx.currentTime+.04, tick=0, stride=0
+  return {
+    schedule(until=ctx.currentTime+.3){
+      if(next<ctx.currentTime)next=ctx.currentTime+.01
+      while(next<until){
+        playTick(tick++,next)
+        next+=beat/4
+      }
+    },
+    mute(mode){
+      music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
+      effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)
+    },
+    jump(second){
+      const t=ctx.currentTime
+      noise(effects,t,980,.32,.16,.025)
+      tone(effects,t,'sine',second?330:165,.27,.085,second?660:330)
+    },
+    dash(){
+      const t=ctx.currentTime
+      noise(effects,t,1600,.45,.28,.055)
+      tone(effects,t,'triangle',340,.4,.18,49)
+    },
+    land(speed){
+      const t=ctx.currentTime, intensity=Math.min(speed/30,1)
+      tone(effects,t,'sine',130,.28,.32*intensity,42)
+      noise(effects,t,630,.22,.32*intensity)
+    },
+    traffic(level,pan){
+      motor(.41*level,pan)
+      tires(.075*level,pan)
+    },
+    move(dt,speed,running,climbing,distance,pan){
+      wind(.014+Math.min(1,speed/35)**2*.23)
+      const passing=1/(1+(distance/42)**2)
+      rail(.92*passing,pan)
+      wheels(.19*passing,pan)
+      if(!running&&!climbing){stride=0;return}
+      stride+=dt*(climbing?4:Math.min(5.6,speed/3.5))
+      if(stride>=1){
+        stride%=1
+        const t=ctx.currentTime
+        noise(effects,t,climbing?1350:700,.14,.13)
+        tone(effects,t,'sine',climbing?185:112,.13,.115,62)
+      }
+    }
+  }
+}
