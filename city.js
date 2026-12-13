@@ -15,6 +15,10 @@ export async function loadCity(onFrame) {
   const look = mergeColorState(base, midnight.setup)
   const params = validateLandingSettings(look, engine.DEFAULTS)
   const lighting = createFlightLighting(params)
+  // Restore native resolution on smaller displays. Keep the previous scale
+  // for large/HiDPI canvases once the extra pixels exceed a 1.5 MP budget.
+  const density=Math.min(globalThis.devicePixelRatio||1,params.pixelRatio)
+  const renderScale=Math.max(.75,Math.min(1,Math.sqrt(1500000/(innerWidth*innerHeight))/density))
   const city = engine.create({
     beforeCityRender: lighting.apply,
     params: {
@@ -35,14 +39,16 @@ export async function loadCity(onFrame) {
     quality:'high', fixedBillboardLayout:true, batchStatic:true,
     lazyOriginalAds:true, floatTargets:true, skipIntro:true,
     continuousOrbit:true, pointer:false, autoStart:false,
-    renderScale:.75, maxFps:60, onFrame
+    renderScale, maxFps:60, onFrame
   })
   document.body.append(city.canvas)
   await city.ready
   window.addEventListener('resize', () => city.resize(innerWidth, innerHeight))
   city.resize(innerWidth, innerHeight)
   city.setCameraPose(route.standardCamera)
-  const streetLighting = installStreetLighting(city.scene)
+  const neonPhase={value:0}
+  const streetLighting = installStreetLighting(city.scene,neonPhase)
+  city.advanceNeon = dt => { neonPhase.value=(neonPhase.value+dt/6)%1 }
   city.setFlightProgress = progress => {
     const palette=lighting.setProgress(progress)
     if(palette)city.set(palette)

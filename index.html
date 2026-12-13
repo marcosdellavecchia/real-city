@@ -37,7 +37,18 @@ button:hover{background:white}
 output{position:absolute;bottom:5%;left:4%;background:#071024cc;padding:14px;border-left:4px solid #86baff}
 #audio{position:absolute;right:4%;bottom:5%;color:#c7ddff;text-transform:uppercase;background:#071024cc;padding:14px;font-size:11px;pointer-events:none}
 i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:white;border-radius:50%;box-shadow:0 0 4px black}
-body:has(main:not([hidden])) :is(output,i,#audio),body.arriving :is(output,i,#audio){display:none}
+body:has(main:not([hidden])) :is(output,i,#audio,#district),body.arriving :is(output,i,#audio,#district){display:none}
+#district{position:absolute;top:5%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;
+  text-align:center;text-transform:uppercase;line-height:1.7;font-size:12px;color:#e7f3ff;background:#06122bdd;
+  border-bottom:2px solid #649fff;padding:10px 16px;pointer-events:none}
+#district:empty{display:none}
+#visor{--cover:0;position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;
+  background:rgb(5 16 40 / var(--cover))}
+#visor::before,#visor::after{content:"";position:absolute;inset:0 0 50%;background:linear-gradient(#020717 60%,#0c2f74 97%,#6edcff);
+  transform:translateY(calc((var(--cover) - 1)*100%))}
+#visor::after{inset:50% 0 0;transform:translateY(calc((1 - var(--cover))*100%)) scaleY(-1)}
+body:has(main:not([hidden])) #visor{display:none}
+@media(prefers-reduced-motion:reduce){#visor::before,#visor::after{display:none}}
 body:not(.started) b{display:none}
 button:focus-visible,summary:focus-visible{outline:2px solid white;outline-offset:4px}
 details{margin:clamp(14px,3vh,32px) 0 clamp(12px,3vh,32px);max-width:calc(100% - 24px);
@@ -57,7 +68,7 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
 .binding svg{color:#aed2ff}
 .action{text-align:left}
 .action small{display:block;color:#abc5e9;font-size:11px;margin-top:2px}
-@media(max-width:1120px){
+@media(max-width:1380px){
   .controls{flex-wrap:wrap;row-gap:14px}
   .cluster:last-child{flex-basis:100%;border:0;gap:28px}
   details{width:760px}
@@ -77,7 +88,7 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
-<body class="arriving"><output></output><span id="audio">M  /  Music + FX</span><i></i>
+<body class="arriving"><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
 <main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME PAUSED</b>
 <button disabled>LOADING CITY…</button>
 <details open>
@@ -99,6 +110,8 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
       <div class="binding"><kbd>Space</kbd><span class="action">Jump ×2<small>Hold at a wall to climb</small></span></div>
     </div>
     <div class="cluster">
+      <div class="binding"><kbd>X</kbd> Zipline</div>
+      <div class="binding"><kbd>F</kbd> Guide</div>
       <div class="binding"><kbd>R</kbd> Respawn</div>
       <div class="binding"><kbd>Esc</kbd> Pause</div>
       <div class="binding"><kbd>M</kbd> Sound</div>

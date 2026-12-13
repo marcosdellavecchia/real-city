@@ -3,12 +3,13 @@ import * as T from 'three'
 
 // Build a single vertex-coloured mesh per moving part, shared by all instances.
 // Face shading keeps the small details readable in the Midnight colour grade.
-function model(draw) {
+export function model(draw) {
   const positions=[], colors=[]
   function add(g,x,y,z,color,angle=0){
     g.rotateY(angle).translate(x,y,z)
     const {position,normal}=g.attributes, tint=new T.Color(color)
-    for(const i of g.index.array){
+    for(let k=0;k<(g.index?.count??position.count);k++){
+      const i=g.index?g.index.getX(k):k
       const light=.67+.28*normal.getY(i)+.1*normal.getX(i)
       positions.push(position.getX(i),position.getY(i),position.getZ(i))
       colors.push(tint.r*light,tint.g*light,tint.b*light)

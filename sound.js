@@ -156,7 +156,7 @@ export function createMix(ctx) {
     }
   }
 
-  let next=ctx.currentTime+.04, tick=0, stride=0
+  let next=ctx.currentTime+.04, tick=0
   return {
     schedule(until=ctx.currentTime+.3){
       if(next<ctx.currentTime)next=ctx.currentTime+.01
@@ -174,6 +174,12 @@ export function createMix(ctx) {
       noise(effects,t,980,.32,.16,.025)
       tone(effects,t,'sine',second?330:165,.27,.085,second?660:330)
     },
+    recall(){
+      const t=ctx.currentTime
+      noise(effects,t,2100,.29,.14,.065)
+      tone(effects,t,'sine',480,.21,.11,86,.025)
+      tone(effects,t+.26,'sine',220,.36,.09,440,.036)
+    },
     dash(){
       const t=ctx.currentTime
       noise(effects,t,1600,.45,.28,.055)
@@ -188,15 +194,12 @@ export function createMix(ctx) {
       motor(.41*level,pan)
       tires(.075*level,pan)
     },
-    move(dt,speed,running,climbing,distance,pan){
+    move(speed,step,climbing,distance,pan){
       wind(.014+Math.min(1,speed/35)**2*.23)
       const passing=1/(1+(distance/42)**2)
       rail(.92*passing,pan)
       wheels(.19*passing,pan)
-      if(!running&&!climbing){stride=0;return}
-      stride+=dt*(climbing?4:Math.min(5.6,speed/3.5))
-      if(stride>=1){
-        stride%=1
+      if(step){
         const t=ctx.currentTime
         noise(effects,t,climbing?1350:700,.14,.13)
         tone(effects,t,'sine',climbing?185:112,.13,.115,62)

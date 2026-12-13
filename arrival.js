@@ -40,7 +40,7 @@ export function createFlightLighting(params) {
   const sky=new Color(params.ambientSky), ground=new Color(params.ambientGround)
   const skyEnd=new Color('#3c5478'), groundEnd=new Color('#282d41')
   const strengths=params.darkLights.map(light=>light.strength)
-  const {ambient,exposure,grade,colorGrade,bloom,bloomThreshold}=params
+  const {ambient,exposure,grade,colorGrade,bloom,bloomThreshold,grain}=params
   // Preserve the landing palette at a distance. In play let the materials
   // and emissive windows supply their own colours under the blue rim lights.
   const surfaces=Object.entries({
@@ -55,7 +55,7 @@ export function createFlightLighting(params) {
       weight=next
       const mix=(from,to)=>MathUtils.lerp(from,to,weight)
       const palette={
-        grade:mix(grade,.4),
+        grade:mix(grade,.4),grain:mix(grain,.012),
         colorGrade:{saturation:mix(colorGrade.saturation,1.29),
           contrast:mix(colorGrade.contrast,.97),temperature:mix(colorGrade.temperature,.12)},
         bloom:mix(bloom,.19),bloomThreshold:mix(bloomThreshold,.42)

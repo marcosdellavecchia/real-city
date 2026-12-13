@@ -1,3 +1,4 @@
+import {avenues} from './city-life.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -73,5 +74,63 @@ test('roof lighting fades in with gameplay and uses a world-space surface normal
   fade(1)
   assert.equal(shader.uniforms.uStreetMix.value,1)
   assert.match(shader.fragmentShader,/inverseTransformDirection\(normal, viewMatrix\)/)
+  const noise=shader.uniforms.uSurfaceNoise.value
+  assert.equal(noise.generateMipmaps,true)
+  assert.equal(noise.wrapS,T.RepeatWrapping)
+  assert.match(shader.fragmentShader,/roughnessFactor = mix\(roughnessFactor, .23, water\)/)
+  assert.doesNotMatch(shader.fragmentShader,/towerSurface/)
   assert.match(shader.fragmentShader,/outgoingLight \+= moonMix/)
+})
+
+test('district accents fade in on the landing renderer’s window shader',()=>{
+  const source=readFileSync(new URL('./landing/real-city-option-1-x.js',import.meta.url),'utf8')
+  const windows=source.split('\n').find(line=>line.includes('win * windowTint * uWindows'))
+  const scene=new T.Scene()
+  const tower=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial())
+  tower.userData.cat='buildings'
+  scene.add(tower)
+  const fade=installStreetLighting(scene)
+  const shader={...T.ShaderLib.standard,uniforms:{}}
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',windows)
+  tower.material.onBeforeCompile(shader)
+  assert.equal(shader.uniforms.uStreetMix.value,0)
+  assert.match(shader.vertexShader,/modelMatrix\[3\].xz/)
+  assert.match(shader.fragmentShader,/outgoingLight = towerSurface/)
+  assert.match(shader.fragmentShader,/float wallFade = uStreetMix/)
+  assert.match(shader.fragmentShader,/neonTube\(rim/)
+  assert.match(shader.vertexShader,/vRoof = modelMatrix/)
+  assert.match(shader.fragmentShader,/float depth = min\(1.0, min\(travel.x, travel.y\)\)/)
+  assert.equal(shader.uniforms.uSurfaceNoise,undefined)
+  assert.equal(shader.fragmentShader.match(/localWindows \* influence/g).length,5)
+  assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= win \* windowTint \* uWindows/)
+  fade(1)
+  assert.equal(shader.uniforms.uStreetMix.value,1)
+})
+
+test('neon follows the traffic avenues and fades in after the title shot',()=>{
+  const scene=new T.Scene()
+  const phase={value:0}
+  const shaders={}
+  const meshes=['plate','roofObjects','streetLights'].map(cat=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial())
+    mesh.userData.cat=cat
+    scene.add(mesh)
+    return mesh
+  })
+  const fade=installStreetLighting(scene,phase)
+  for(const mesh of meshes){
+    const shader={...T.ShaderLib.standard,uniforms:{}}
+    mesh.material.onBeforeCompile(shader)
+    shaders[mesh.userData.cat]=shader
+  }
+  assert.equal(new Set(meshes.map(m=>m.material.customProgramCacheKey())).size,3)
+  assert.equal(shaders.plate.uniforms.uStreetMix.value,0)
+  assert.equal(shaders.plate.uniforms.uNeonPhase,phase)
+  assert.equal(shaders.plate.fragmentShader.match(/float laneZ =/g).length,avenues.length)
+  assert.doesNotMatch(shaders.roofObjects.fragmentShader,/neonTube/)
+  assert.doesNotMatch(shaders.streetLights.fragmentShader,/neonTube/)
+  fade(.6)
+  assert.ok(shaders.plate.uniforms.uStreetMix.value>0&&shaders.plate.uniforms.uStreetMix.value<1)
+  fade(1)
+  assert.equal(shaders.plate.uniforms.uStreetMix.value,1)
 })

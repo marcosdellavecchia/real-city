@@ -58,6 +58,7 @@ test('the title palette eases into neutral surfaces with blue accents only durin
   assert.ok(params.grade>middle.grade && middle.grade>end.grade && end.grade>0)
   assert.ok(params.colorGrade.saturation>middle.colorGrade.saturation)
   assert.ok(middle.colorGrade.saturation>end.colorGrade.saturation && end.colorGrade.saturation>=1)
+  assert.ok(end.grain>0 && end.grain<middle.grain && middle.grain<params.grain)
   assert.ok(end.bloom<params.bloom && end.bloomThreshold>params.bloomThreshold)
   for(const key of ['facadeColor','groundColor','roofColor']){
     const [r,g,b]=end[key].slice(1).match(/../g).map(channel=>parseInt(channel,16))
@@ -67,4 +68,5 @@ test('the title palette eases into neutral surfaces with blue accents only durin
   const restored=flight.setProgress(0)
   assert.equal(restored.facadeColor,params.facadeColor)
   assert.equal(restored.grade,params.grade)
+  assert.equal(restored.grain,params.grain)
 })

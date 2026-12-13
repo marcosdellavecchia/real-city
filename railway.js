@@ -1,4 +1,4 @@
-import {Box3,BoxGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
+import {Box3,Matrix4,BoxGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 
 // The train and track share a parent. Only the fixed track group contains
 // two ordinary meshes for the rails. Cars, ties and piers are instanced.
@@ -32,4 +32,49 @@ export function installRailway(train,solids){
   deck.position.copy(center)
   deck.position.y=bounds.max.y-.15
   return deck
+}
+
+// Use the actual animated roof instances. The front car wraps independently
+// of the others, so never apply a discontinuity to a rider's position.
+export function createRailRide(train){
+  const roofs=train?.children.filter(m=>m.isInstancedMesh).at(-1)
+  const transform=new Matrix4()
+  const cars=[]
+  let riding=null
+  if(roofs)roofs.geometry.computeBoundingBox()
+  function sync(pos){
+    if(!roofs)return
+    roofs.updateWorldMatrix(true,false)
+    for(let i=0;i<roofs.count;i++){
+      const car=cars[i]??=new Box3()
+      const last=car.min.x
+      roofs.getMatrixAt(i,transform)
+      car.copy(roofs.geometry.boundingBox).applyMatrix4(transform.premultiply(roofs.matrixWorld))
+      if(car===riding){
+        const dx=car.min.x-last
+        if(Math.abs(dx)>12)riding=null
+        else pos.x+=dx
+      }
+    }
+  }
+  function floor(pos,ground,nextY){
+    riding=null
+    for(const car of cars){
+      if(pos.x<car.min.x||pos.x>car.max.x||pos.z<car.min.z||pos.z>car.max.z)continue
+      if(pos.y+.34>=car.max.y&&ground<car.max.y){
+        if(nextY<=car.max.y)riding=car
+        return car.max.y
+      }
+    }
+    return ground
+  }
+  function arrival(pos,speed){
+    let remaining=Infinity
+    for(const car of cars){
+      if(pos.x>=car.min.x&&pos.x<=car.max.x)return 0
+      remaining=Math.min(remaining,(pos.x-car.max.x+800)%800)
+    }
+    return Math.ceil(remaining/speed)
+  }
+  return {sync,floor,arrival,get active(){return !!riding},release(){riding=null}}
 }

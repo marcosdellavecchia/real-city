@@ -99,3 +99,38 @@ test('the arms counter the legs and settle at the hips after a run',()=>{
     assert.ok(hands.every(hand=>hand.position.y<.85 && hand.position.z>0))
   }
 })
+
+test('jump extends on descent and landing absorbs weight before recovering',()=>{
+  const {runner,parts,advance}=fixture()
+  advance({velocity:[0,14,-14]},16)
+  const height=()=>parts('Boot').reduce((sum,boot)=>sum+boot.position.y,0)
+  const tucked=height()
+  advance({velocity:[0,-18,-14]},20)
+  assert.ok(height()<tucked-.1)
+  const waist=()=>parts('Torso')[0].position.y
+  advance({},1)
+  const initial=waist()
+  advance({},4)
+  assert.ok(waist()<initial-.045)
+  assert.ok(runner.motion.eyeY<-.035)
+  advance({},45)
+  assert.ok(waist()>.91)
+  assert.ok(Math.abs(runner.motion.eyeY)<.002)
+})
+
+test('boots ease through direction reversals and contacts follow the stride',()=>{
+  const {parts,advance,runner}=fixture()
+  const state={velocity:[0,0,-14]}
+  advance(state)
+  let contacts=0
+  for(let i=0;i<60;i++){
+    advance(state,1)
+    if(runner.motion.step)contacts++
+  }
+  assert.equal(contacts,4)
+  const before=parts('Boot').map(m=>m.position.clone())
+  advance({velocity:[0,0,14]},1)
+  parts('Boot').forEach((m,i)=>assert.ok(m.position.distanceTo(before[i])<.15))
+  advance({},50)
+  assert.equal(runner.motion.step,false)
+})

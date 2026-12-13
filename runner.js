@@ -159,72 +159,116 @@ export function createRunner(scene){
 
   const target=new V(),shoulder=new V(),hip=new V(),foot=new V(),wrist=new V(),hint=new V()
   const localVel=new V(),up=new V(0,1,0)
-  let time=0,phase=0,run=0,drive=0,air=0,climb=0,dash=0,impact=0,previousY=0
+  const motion={step:false,eyeY:0}
+  let time,phase,run,drive,air,climb,dash,previousY,impact,landingAge
+  let lateral,forward,turn,lastYaw,rise,lead,hang
   function reset(){
     time=phase=run=drive=air=climb=dash=impact=previousY=0
+    lateral=forward=turn=rise=landingAge=hang=0
+    lastYaw=undefined
+    lead=1
+    motion.eyeY=0
+    motion.step=false
   }
-  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance){
+  reset()
+  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,zipping=false){
     root.visible=true
     root.position.copy(pos)
     root.rotation.y=yaw
     time+=dt
     localVel.copy(velocity).applyAxisAngle(up,-yaw)
     const speed=Math.hypot(localVel.x,localVel.z)
-    const grounded=!climbing&&velocity.y===0
-    if(grounded&&previousY< -4)impact=Math.min(1,-previousY/22)
+    hang=damp(hang,zipping?1:0,16,dt)
+    const grounded=!zipping&&!climbing&&velocity.y===0
+    // Let the knees compress over the first 80 ms of contact, then rebound.
+    if(grounded&&previousY< -4){
+      impact=Math.min(1,-previousY/22)
+      landingAge=0
+    }
+    landingAge+=dt
+    const load=impact*landingAge*13*Math.exp(1-landingAge*13)
+    if(velocity.y>0&&previousY<=0&&!climbing)lead=Math.cos(phase)>=0?1:-1
     previousY=velocity.y
-    impact=damp(impact,0,11,dt)
+    rise=damp(rise,clamp(velocity.y/12,-1,1),10,dt)
+    // Smooth direction separately from speed so reversing doesn't swap feet.
+    const scale=grounded?1/Math.max(speed,5):0
+    lateral=damp(lateral,localVel.x*scale,12,dt)
+    forward=damp(forward,-localVel.z*scale,12,dt)
+    const turnRate=(yaw-(lastYaw??yaw))/Math.max(dt,.001)
+    turn=damp(turn,clamp(turnRate,-4,4),9,dt)
+    lastYaw=yaw
     run=damp(run,grounded?Math.min(1,speed/12):0,13,dt)
     drive=damp(drive,grounded?clamp(-localVel.z/19,-.55,1):0,13,dt)
     air=damp(air,!grounded&&!climbing?1:0,15,dt)
     climb=damp(climb,climbing?1:0,18,dt)
     dash=damp(dash,boosting?1:0,boosting?24:9,dt)
-    phase+=Math.PI*dt*(climbing?4:Math.min(5.6,speed/3.5)*run)
-    const breath=Math.sin(time*2.6)*.007
-    const waist=.923-(.045-.036*Math.cos(phase*2))*run-.105*impact-.045*air
+    const oldPhase=phase
+    phase+=Math.PI*dt*(climbing?4:Math.min(4.65,speed/3.5)*run)
+    // Contact follows the forward swing, just before the planted leg bears weight.
+    motion.step=(climbing||grounded&&speed>2)&&
+      Math.floor((oldPhase-1.28)/Math.PI)!==Math.floor((phase-1.28)/Math.PI)
+    const breath=.006*Math.sin(time*2.4)+.002*Math.sin(time*4.8-.6)
+    const shift=-.032*Math.cos(phase)*run+.004*Math.sin(time*1.7)
+    const bounce=.032*Math.cos(phase*2-.68)*run
+    const waist=.923-.046*run+bounce-.16*load-.045*air-.31*crouch
     const lookDown=T.MathUtils.smoothstep(-pitch,.52,1.48)
-    body.position.set(0,waist,.18)
-    body.rotation.x=lerp(-.08-.1*run-.13*dash,.36,lookDown)
-    body.rotation.y=-Math.sin(phase)*.094*drive
+    const lean=.07*lateral*run-.015*turn
+    motion.eyeY=.39*bounce-.067*load-.35*crouch
+    body.position.set(shift,waist+breath*.36,.18)
+    body.rotation.x=lerp(-.08-.11*drive-.13*dash-.16*load-.24*crouch,.36,lookDown)
+    body.rotation.y=-Math.sin(phase-.14)*.108*drive-.052*turn+.045*climb*Math.sin(phase)
+    body.rotation.z=-lean+shift*.57
     for(const {s,upper,forearm,hand,thigh,shin,boot} of sides){
-      const stride=s*Math.sin(phase), lift=Math.max(0,s*Math.cos(phase))
-      const tuck=air*(s===1 ? .24 : .11)
-      hip.set(s*.101,waist,.152)
-      foot.set(s*.126+stride*run*localVel.x/Math.max(1,speed)*.081,
-        .1+lift*lift*run*.155+tuck+climb*(.15+.12*stride),
-        -.06+stride*run*localVel.z/Math.max(1,speed)*.242-tuck*.68-climb*.16)
+      const stride=s*Math.sin(phase), swingPhase=s*Math.cos(phase)
+      const lift=Math.max(0,swingPhase+.12*stride)
+      const push=Math.max(0,-stride)*lift
+      const tuck=air*(.143+.065*s*lead+.066*rise)
+      hip.set(s*.101+shift,waist+s*shift*.4,.152-.045*stride*drive)
+      foot.set(s*.126+stride*run*lateral*.097+s*.047*crouch,
+        .1+run*(.15*lift*lift+.055*push)+tuck+climb*(.15+.12*stride),
+        -.06-stride*run*forward*.242-tuck*.68-climb*.16+.155*s*crouch)
       limb(thigh,shin,hip,foot,hint.set(s*.17,0,-1),.437,.431)
       boot.position.copy(foot)
-      boot.rotation.set(-.23*lift*run-.23*air,s*-.09,0)
+      boot.rotation.set(run*lift*(.28*stride-.17)-air*(.22+.15*rise),
+        s*-.09-.18*lateral*run,.055*s*lift*run)
 
       // Swing opposite the leading leg. Angles start at vertical, with
       // a slight delay at the elbow so the forearm follows the shoulder.
-      const swing=-s*Math.sin(phase)*drive
-      const upperAngle=-.1-.05*run+.96*swing
-      const bendAngle=.23+.92*run+.36*Math.abs(drive)-.19*s*Math.sin(phase-.32)*drive
+      const swing=-s*Math.sin(phase-.105)*drive-.16*stride*run*Math.abs(lateral)
+      const upperAngle=-.1-.05*run+.96*swing+.19*load+.025*Math.sin(time*2.4-s*.5)
+      const bendAngle=.23+.92*run+.36*Math.abs(drive)-.19*s*Math.sin(phase-.48)*drive+.2*load
       const lowerAngle=upperAngle+bendAngle
       const inward=.016+.035*run+.045*swing
       const radius=Math.sqrt(.29**2-inward**2)
-      shoulder.set(s*.204,waist+.484+breath,.088-.043*run+.2*lookDown-.035*swing)
+      shoulder.set(s*.204+shift+.34*lean,waist+.484+breath-.013*swing+s*.18*body.rotation.z,
+        .088-.043*run+.2*lookDown-.035*swing-.012*s*turn-.087*crouch)
       hint.set(s*.065,-.313*Math.cos(upperAngle),-.313*Math.sin(upperAngle))
       wrist.set(-s*inward,-radius*Math.cos(lowerAngle),-radius*Math.sin(lowerAngle))
         .add(hint).add(shoulder)
 
       // Blend into a balance pose in the air and alternate reaches on walls.
       const reach=Math.max(air,dash)
-      wrist.lerp(target.set(s*(.36-.12*dash),1.37+.065*s-.095*impact,-.38-.09*dash+.055*s),reach)
-      wrist.lerp(target.set(s*.215,1.56-.235*stride,-.29),climb)
+      // One arm leads on takeoff. Widen both arms and extend the legs on descent.
+      wrist.lerp(target.set(s*(.385-.055*rise-.12*dash),
+        1.31+.095*s*lead+.065*rise+.02*Math.sin(time*4+s),
+        -.34-.11*dash+.067*s*lead-.045*rise),reach)
+      const pull=s*Math.sin(phase-.25)
+      wrist.lerp(target.set(s*(.215+.045*swingPhase),1.55-.24*pull,
+        -.29+.13*Math.max(0,-swingPhase)),climb)
+      const release=crouch+s*.58*crouch*(1-crouch)
+      wrist.lerp(target.set(s*.31,.74+.11*s,-.4+.045*s),release)
+      wrist.lerp(target.set(s*.17,1.89,-.21),hang)
       const room=clearance(wrist)
-      const brace=Math.max(climb,clamp((.2-wrist.z-room)/.16,0,1))
+      const brace=Math.max(hang,climb,clamp((.2-wrist.z-room)/.16,0,1))
       wrist.z=Math.max(wrist.z,-room+.197-.134*brace)
       hint.lerp(target.set(s*.18,-.32,.15),Math.max(reach,brace))
       limb(upper,forearm,shoulder,wrist,hint,.32,.29)
       hand.position.copy(wrist)
-      const tilt=lerp(lowerAngle-Math.PI/2,.06,reach)
+      const tilt=lerp(lerp(lowerAngle-Math.PI/2,.04+.18*rise,reach),-.48,release)
       hand.rotation.set(lerp(tilt,1.43,brace),s*lerp(inward*3,.18,reach)*(1-brace),
-        -s*lerp(1.27-.32*run,.18,reach)*(1-brace),'XYZ')
-      hand.morphTargetInfluences[0]=clamp(.24+.52*run-.63*air-.8*brace,0,1)
+        -s*lerp(1.27-.32*run,.18,Math.max(reach,release))*(1-brace),'XYZ')
+      hand.morphTargetInfluences[0]=lerp(clamp(.24+.52*run-.63*air-.8*brace-.24*crouch,0,1),.94,hang)
     }
   }
-  return {root,update,reset}
+  return {root,update,reset,motion}
 }

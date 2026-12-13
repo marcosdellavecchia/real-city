@@ -1,4 +1,8 @@
-import {DataTexture, LinearFilter, MathUtils, RedFormat, Vector3} from 'three'
+import {neonShader,towerNeon,avenueNeon} from './neon.js'
+import {surfaceNoise,surfaceFinish,surfaceDetail} from './surfaces.js'
+import {facadeShader,towerVertex} from './architecture.js'
+import {districts} from './districts.js'
+import {Color, DataTexture, LinearFilter, MathUtils, RedFormat, Vector3} from 'three'
 
 // Bake the landing camera's initial orbit into the light rig. The positions,
 // directions and spotlight targets then stay in city space for every view.
@@ -52,38 +56,89 @@ export function streetMap(scene) {
   return texture
 }
 
-export function installStreetLighting(scene) {
+// Apply small colour variations to the existing lit windows. District ranges
+// taper off before the next landmark, with no new light sources or passes.
+const districtWindows=districts.map(({x,z,accent})=>{
+  const rgb=new Color(accent).toArray().map(c=>c.toFixed(4)).join(', ')
+  return `
+    {
+      vec2 delta = vDarkWorld.xz - vec2(${x}.0, ${z}.0);
+      float influence = 1.0 - smoothstep(900.0, 12100.0, dot(delta, delta));
+      windowTint = mix(windowTint, vec3(${rgb}), 0.34 * localWindows * influence);
+    }
+  `
+}).join('')
+
+export function installStreetLighting(scene,phase={value:0}) {
   const map = {value:streetMap(scene)}
+  const noise = {value:surfaceNoise()}
   const amount = {value:0}
   const materials = new Set()
+  const pavingMaterials = new Set()
+  const streets = new Set()
   const categories = new Set(['plate','furniture','buildings','roofObjects','streetLights'])
   scene.traverse(mesh => {
-    if (mesh.isMesh && categories.has(mesh.userData.cat) && mesh.material.isMeshStandardMaterial)
+    if (mesh.isMesh && categories.has(mesh.userData.cat) && mesh.material.isMeshStandardMaterial){
       materials.add(mesh.material)
+      if(mesh.userData.cat==='plate')streets.add(mesh.material)
+      if(mesh.userData.cat==='plate'||mesh.userData.cat==='roofObjects')pavingMaterials.add(mesh.material)
+    }
   })
   for (const material of materials) {
     const compile = material.onBeforeCompile
     const key = material.customProgramCacheKey()
-    material.customProgramCacheKey = () => key + '-street-and-roof-lighting'
+    const finish=streets.has(material)?'avenue':pavingMaterials.has(material)?'roof':'standard'
+    material.customProgramCacheKey = () => key + '-street-and-roof-lighting-' + finish
     material.onBeforeCompile = function(shader, renderer) {
       compile.call(this, shader, renderer)
+      const tower=shader.fragmentShader.includes('totalEmissiveRadiance += win * windowTint')
+      const paving=!tower && pavingMaterials.has(material)
+      const avenue=paving&&streets.has(material)
+      if(avenue)shader.uniforms.uNeonPhase=phase
+      if(paving)shader.uniforms.uSurfaceNoise=noise
+      if(tower){
+        shader.vertexShader='varying float vTower; varying float vRoof;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\n'+towerVertex+'\n vRoof = modelMatrix[3].y * 2.0;')
+        shader.fragmentShader=facadeShader+shader.fragmentShader
+      }
       shader.uniforms.uStreetMap = map
       shader.uniforms.uStreetMix = amount
       // The landing materials already provide world coordinates for the six
       // edge fades. Keep both streets and moonlit roofs readable at the edges.
       shader.fragmentShader = `
+        ${tower||avenue ? neonShader : ''}
+        ${tower ? 'varying float vRoof;' : ''}
         uniform sampler2D uStreetMap;
         uniform float uStreetMix;
+        ${tower ? 'vec3 cityWindowTint; vec3 cityWindowEmission;' : ''}
+        ${paving ? 'uniform sampler2D uSurfaceNoise;' : ''}
         float streetLevel(float y) {
           return uStreetMix * (1.0 - smoothstep(3.0, 29.0, abs(y)));
         }
       ` + shader.fragmentShader
+        .replace('totalEmissiveRadiance += win * windowTint', `
+          float localWindows = uStreetMix * (1.0 - smoothstep(65.0, 200.0, length(cameraPosition - vDarkWorld)));
+          ${districtWindows}
+          // Crossfade the existing distant windows into individual rooms.
+          cityWindowTint = windowTint;
+          cityWindowEmission = totalEmissiveRadiance;
+          totalEmissiveRadiance += win * windowTint`)
+        .replace('#include <lights_physical_fragment>', `
+          ${tower ? 'cityWindowEmission = totalEmissiveRadiance - cityWindowEmission;' : ''}
+          #include <lights_physical_fragment>`)
         .replace('#include <metalnessmap_fragment>', `
           #include <metalnessmap_fragment>
           // Broaden wet-road highlights and keep the underlying asphalt visible.
           float streetMix = streetLevel(vDarkWorld.y);
           roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.59), streetMix);
           metalnessFactor *= 1.0 - 0.75 * streetMix;
+          ${tower ? `
+          // Retain sharper environment highlights on the two glass finishes.
+          float facadeMix = uStreetMix * (1.0 - smoothstep(48.0, 128.0, length(cameraPosition - vDarkWorld)));
+          float glazed = facadeMix * (vTower < .25 || vTower >= .75 ? 1.0 : .45);
+          roughnessFactor = mix(roughnessFactor, .31, glazed);
+          metalnessFactor = mix(metalnessFactor, .19, glazed);` : ''}
+          ${paving ? surfaceFinish : ''}
         `)
         .replace('cityDarkness(vDarkWorld,0.0)',
           'mix(cityDarkness(vDarkWorld,0.0), 1.0, max(0.82 * streetMix, 0.72 * moonMix))')
@@ -113,17 +168,14 @@ export function installStreetLighting(scene) {
                         * smoothstep(0.0, 0.55, surface.y)
                         * max(dot(surface, moon), 0.0);
           outgoingLight += moonMix * vec3(0.17, 0.235, 0.32) * (vec3(0.52) + albedo);
-          // Panel joints at climbing distance. Fade before the lines become
-          // subpixel so distant facades keep their original appearance.
-          vec2 panels = abs(surface.y) > 0.7 ? vDarkWorld.xz / vec2(2.8, 1.4)
-            : vec2(abs(surface.x) > 0.7 ? vDarkWorld.z : vDarkWorld.x, vDarkWorld.y) / vec2(2.8, 3.2);
-          vec2 footprint = max(fwidth(panels), vec2(0.0001));
-          vec2 edge = abs(fract(panels + 0.5) - 0.5);
-          vec2 seam = 1.0 - smoothstep(vec2(0.004), vec2(0.009) + footprint, edge);
-          seam *= 1.0 - smoothstep(vec2(0.01), vec2(0.04), footprint);
-          float nearDetail = (1.0 - smoothstep(12.0, 48.0, distanceToEye))
-                           * smoothstep(0.5, 2.0, vDarkWorld.y);
-          outgoingLight *= 1.0 - 0.24 * nearDetail * max(seam.x, seam.y);
+          ${tower ? `
+          outgoingLight = towerSurface(vDarkWorld, surface, normalize(cameraPosition - vDarkWorld),
+            outgoingLight, cityWindowEmission, cityWindowTint, facadeMix);` : ''}
+          ${paving ? surfaceDetail : ''}
+          ${tower ? towerNeon : avenue ? avenueNeon : ''}
+          // Gentle aerial perspective separates overlapping distant towers.
+          float hazeMix = .27 * uStreetMix * smoothstep(72.0, 400.0, distanceToEye);
+          outgoingLight = mix(outgoingLight, vec3(.036,.086,.21), hazeMix);
           #include <opaque_fragment>
         `)
     }

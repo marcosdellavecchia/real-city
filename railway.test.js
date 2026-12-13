@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {installRailway} from './railway.js'
+import {createRailRide,installRailway} from './railway.js'
 
 function fixture(yaw){
   const train=new T.Group(), track=new T.Group()
@@ -47,4 +47,38 @@ test('no invisible platform when rails are disabled',()=>{
   installRailway(train,solids)
   installRailway(null,solids)
   assert.equal(solids.length,0)
+})
+
+test('train roofs carry a rider, allow jumping and never teleport on wrap',()=>{
+  const train=fixture(Math.PI/2)
+  const roofs=new T.InstancedMesh(new T.BoxGeometry(),undefined,2)
+  train.add(roofs)
+  const ride=createRailRide(train)
+  const pos=new T.Vector3(-46,82,-168)
+  function move(x){
+    for(let i=0;i<2;i++)
+      roofs.setMatrixAt(i,new T.Matrix4().makeScale(3.5,.4,11.5).setPosition(0,81.8,x-14*i))
+    ride.sync(pos)
+  }
+  move(-88)
+  assert.equal(ride.arrival(pos,42),1)
+  move(-46)
+  assert.equal(ride.arrival(pos,42),0)
+  assert.equal(ride.floor(new T.Vector3(-46,78,-168),78,78),78)
+  assert.ok(Math.abs(ride.floor(pos,78,81.95)-82)<.001)
+  assert.ok(ride.active)
+  for(let i=1;i<=180;i++)move(-46+i*.7)
+  assert.ok(Math.abs(pos.x-80)<.001)
+  ride.release()
+  move(94)
+  assert.ok(Math.abs(pos.x-80)<.001)
+  ride.floor(pos,78,81.9)
+  assert.ok(ride.active)
+  move(-399)
+  assert.ok(!ride.active&&Math.abs(pos.x-80)<.001)
+  move(80)
+  ride.floor(pos,78,81.9)
+  pos.z+=2
+  assert.equal(ride.floor(pos,78,81.9),78)
+  assert.ok(!ride.active)
 })

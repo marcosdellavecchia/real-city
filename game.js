@@ -1,5 +1,8 @@
+import {createRespawn} from './respawn.js'
+import {installDistricts,installSigns,exploration} from './districts.js'
 import {createRunner} from './runner.js'
-import {installRailway} from './railway.js'
+import {createZip,installCrossings,installGrip} from './traversal.js'
+import {installRailway,createRailRide} from './railway.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -36,8 +39,17 @@ function cast(p,d,len){
 }
 installBeacons(city.scene,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
 const life=installCityLife(city.scene,solids)
+const landmarks=new T.Group()
+landmarks.visible=false
+city.scene.add(landmarks)
+const districts=installDistricts(landmarks,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
+installSigns(landmarks,solids,districts.sites)
+const guide=exploration(districts.sites,document.querySelector('#district'))
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
 pos.y-=cast(pos,down,310)
+installCrossings(landmarks,solids)
+const zip=createZip()
+const updateGrip=installGrip(landmarks)
 const runner=createRunner(city.scene)
 const probe=new V(), direction=new V()
 function handClearance(wrist){
@@ -47,8 +59,19 @@ function handClearance(wrist){
 }
 const spawn=pos.clone(),keys=new Set(),held=k=>+keys.has(k)
 let yaw=Math.PI+.09,pitch=.18,jumps=0,dash=0,boost=0,climbing=false
+const respawn=createRespawn()
+const visor=document.querySelector('#visor')
+function requestRespawn(){
+ if(respawn.start(!!reducedMotion?.matches)){
+   zip.release()
+   ride.release()
+   mix?.recall()
+   visor.hidden=false
+ }
+}
 function reset(){
  runner.reset()
+ climbing=false;fov=78
  pos.copy(spawn);vel.setScalar(0);yaw=Math.PI+.09;pitch=.18;jumps=dash=boost=0
 }
 const audioLabel=document.querySelector('#audio')
@@ -68,11 +91,12 @@ function startAudio(){
 
 // Read the renderer's moving car transforms, including when the train wraps.
 const train=city.scene.getObjectByName('Skyrail train')
+const ride=createRailRide(train)
 const walkway=installRailway(train,solids)
 if(walkway)city.scene.add(walkway)
 const cars=train?.children.find(m=>m.isInstancedMesh)
 const carMatrix=new T.Matrix4(), offset=new V()
-function updateSound(dt){
+function updateSound(){
  if(!mix)return
  let distance=Infinity,pan=0
  for(let i=0;i<(cars?.count??0);i++){
@@ -84,15 +108,15 @@ function updateSound(dt){
    pan=(offset.x*Math.cos(yaw)-offset.z*Math.sin(yaw))/Math.max(15,d)
  }
  mix.traffic(...life.trafficSound(eye,yaw))
- mix.move(dt,vel.length(),vel.y===0&&jumps===0,climbing,distance,pan)
+ mix.move(vel.length(),runner.motion.step,climbing,distance,pan)
 }
 
 // Keep the landing shot intact until the first launch. Pause freezes the flight.
 const eye=new V(), target=new V(), rotation=new T.Euler(0,0,0,'YXZ')
 let fov=78
 function playerPose(){
- eye.copy(pos).y+=1.65
- rotation.set(pitch,yaw,0,'YXZ')
+ eye.copy(pos).y+=1.65+(reducedMotion?.matches?0:runner.motion.eyeY)
+ rotation.set(pitch+respawn.state.pitch,yaw,0,'YXZ')
  target.set(0,0,-1).applyEuler(rotation).add(eye)
  return {position:eye.toArray(),target:target.toArray(),fov}
 }
@@ -105,8 +129,10 @@ let flight=0
 button.disabled=false
 button.textContent='START GAME  ↗'
 button.onclick=async()=>{
+ landmarks.visible=true
  arrival??=arrivalPath(city.getCameraPose(),playerPose())
  menu.hidden=true
+ city.params.train.animate=true
  document.body.classList.add("started")
  try{startAudio()}catch(error){console.warn(error)}
  try{await city.canvas.requestPointerLock()}catch{}
@@ -122,6 +148,7 @@ function enterRoof(){
 }
 function pause(){
  if(!menu.hidden)return
+ city.params.train.animate=false
  clearInterval(timer)
  audio?.suspend().catch(console.warn)
  keys.clear();menu.hidden=false;button.textContent='RESUME  ↗'
@@ -134,7 +161,7 @@ document.onmousemove=e=>{
    title.point(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
    return
  }
- if(flight>=duration&&menu.hidden&&(document.pointerLockElement||e.buttons)){
+ if(flight>=duration&&!respawn.state.active&&menu.hidden&&(document.pointerLockElement||e.buttons)){
  yaw-=e.movementX*.002
  pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.52,1.52)
  }
@@ -151,12 +178,37 @@ window.onkeydown=e=>{
    audioLabel.textContent='M  /  '+modes[mode]
  }
  if(e.code==='Escape')pause()
- if(flight<duration)return
- if(e.code==='KeyR')reset()
+ if(flight<duration||respawn.state.active)return
+ if(e.code==='KeyF')guide.toggle(pos)
+ if(e.code==='KeyR'){requestRespawn();return}
+ if(e.code==='KeyX'&&zip.begin(pos)){
+   ride.release()
+   vel.setScalar(0)
+   boost=jumps=0
+   climbing=false
+   mix?.dash()
+ }
+ if(zip.active){
+   if(e.code!=='Space')return
+   zip.release()
+   jumps=0
+ }
+ if(ride.active&&e.code==='Space'){
+   ride.release()
+   vel.x+=city.params.train.speed*.68
+ }
  if(e.code==='Space'&&jumps<2){mix?.jump(jumps===1);vel.y=14;jumps++}
- if(e.code==='KeyE'&&dash<=0){mix?.dash();dash=1.3;boost=.19;vel.set(-42*Math.sin(yaw),Math.max(3,vel.y),-42*Math.cos(yaw))}
+ if(e.code==='KeyE'&&dash<=0){ride.release();mix?.dash();dash=1.3;boost=.19;vel.set(-42*Math.sin(yaw),Math.max(3,vel.y),-42*Math.cos(yaw))}
 }
 const axes=[new V(1,0,0),new V(-1,0,0),new V(0,0,1),new V(0,0,-1)]
+// Stop only outward motion. A player can still jump, slide along the edge
+// or reverse direction, even during a dash or while riding the train.
+const cityLimit=280
+function constrainEdge(axis){
+ if(Math.abs(pos[axis])<cityLimit)return
+ pos[axis]=Math.sign(pos[axis])*cityLimit
+ if(vel[axis]*pos[axis]>0)vel[axis]=0
+}
 function step(dt){
  dash-=dt;boost-=dt
  const right=(held('KeyD')||held('ArrowRight'))-(held('KeyA')||held('ArrowLeft'))
@@ -172,17 +224,32 @@ function step(dt){
  if(held('Space')&&wish.dot(dir)>0)climbing=true
  vel[a]=0
  }else pos[a]+=vel[a]*dt
+ constrainEdge(a)
  }
  vel.y=climbing?18:vel.y-32*dt
  if(climbing)jumps=1
  if(vel.y>0&&cast(origin.copy(pos).setY(pos.y+1.65),up,.25+vel.y*dt)<Infinity)vel.y=0
- const ground=Math.max(0,pos.y+.34-cast(origin.copy(pos).setY(pos.y+.34),down,2))
+ let ground=Math.max(0,pos.y+.34-cast(origin.copy(pos).setY(pos.y+.34),down,2))
+ if(vel.y<=0)ground=ride.floor(pos,ground,pos.y+vel.y*dt)
+ else ride.release()
  pos.y+=vel.y*dt
  if(pos.y<=ground&&vel.y<=0){
    if(vel.y < -5)mix?.land(-vel.y)
    pos.y=ground;vel.y=0;jumps=0
  }
- if(Math.max(Math.abs(pos.x),Math.abs(pos.z))>280)reset()
+ // Let the remaining cars pass underneath until the player lands on the track.
+ if(pos.x===cityLimit)ride.release()
+}
+function travelStatus(){
+ if(zip.active)return 'ZIPLINE  ·  SPACE TO RELEASE'
+ if(ride.active)return pos.x>245?'APPROACHING CITY EDGE':'SKYRAIL  ·  SPACE TO JUMP'
+ if(Math.abs(pos.x+46)<10.5&&Math.abs(pos.z+172.45)<2.26&&Math.abs(pos.y-82)<.4){
+   const wait=ride.arrival(pos,city.params.train.speed)
+   const prompt=wait>0?'TRAIN IN '+wait+' S':'STEP ONTO TRAIN'
+   return prompt+(zip.nearby(pos)?'  ·  X RETURN':'')
+ }
+ if(zip.nearby(pos))return 'X  /  RIDE ZIPLINE'
+ return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY'
 }
 function frame(elapsed){
  if(!arrival||menu.hidden)life.update(Math.min(elapsed,.1))
@@ -200,13 +267,34 @@ function frame(elapsed){
    return
  }
  const dt=Math.min(.075,elapsed)
+ const transition=respawn.advance(dt)
+ if(transition.relocate){
+   reset()
+   mix?.land(14)
+ }
+ if(!visor.hidden){
+   visor.style.setProperty('--cover',transition.cover)
+   visor.hidden=!transition.active
+ }
+ ride.sync(pos)
+ constrainEdge('x')
  nearby=solids.filter(m=>m.bounds.distanceToPoint(pos)<7)
- const count=Math.ceil(dt*144)
- for(let i=0;i<count;i++){climbing=false;step(dt/count)}
- hud.textContent=Math.round(Math.hypot(vel.x,vel.z)*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+(climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY')
+ if(zip.active){
+   dash-=dt
+   zip.advance(dt,pos,vel)
+ }else{
+   const count=Math.ceil(dt*144)
+   for(let i=0;i<count&&!transition.active;i++){climbing=false;step(dt/count)}
+ }
+ updateGrip(pos,yaw,zip.engagement)
+ districts.update(dt)
+ if(!reducedMotion?.matches)city.advanceNeon(dt)
+ if(!transition.active)guide.update(dt,pos,yaw)
+ const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)
+ hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()
  fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
- runner.update(dt,pos,vel,yaw,pitch,climbing,boost>0,handClearance)
+ runner.update(dt,pos,vel,yaw,pitch+transition.pitch,climbing,boost>0,handClearance,transition.crouch,zip.active)
  city.setCameraPose(playerPose())
- updateSound(dt)
+ updateSound()
 }
 city.start()
