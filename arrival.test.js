@@ -48,3 +48,23 @@ test('title motion eases, hands off without a jump and returns to the saved view
   title.point(0,0)
   assert.deepEqual(title.advance(3),wide)
 })
+
+test('the title palette eases into neutral surfaces with blue accents only during arrival',()=>{
+  const params=mergeColorState(json('landing-look-fast'),json('landing-midnight').setup).params
+  const flight=createFlightLighting(params)
+  assert.equal(flight.setProgress(0),undefined)
+  const middle=flight.setProgress(.57)
+  const end=flight.setProgress(1)
+  assert.ok(params.grade>middle.grade && middle.grade>end.grade && end.grade>0)
+  assert.ok(params.colorGrade.saturation>middle.colorGrade.saturation)
+  assert.ok(middle.colorGrade.saturation>end.colorGrade.saturation && end.colorGrade.saturation>=1)
+  assert.ok(end.bloom<params.bloom && end.bloomThreshold>params.bloomThreshold)
+  for(const key of ['facadeColor','groundColor','roofColor']){
+    const [r,g,b]=end[key].slice(1).match(/../g).map(channel=>parseInt(channel,16))
+    assert.ok(b>g && g>r && b-r<40)
+  }
+  assert.equal(flight.setProgress(1),undefined)
+  const restored=flight.setProgress(0)
+  assert.equal(restored.facadeColor,params.facadeColor)
+  assert.equal(restored.grade,params.grade)
+})

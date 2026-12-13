@@ -1,4 +1,28 @@
-<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>REAL City</title><link rel="icon" href="./assets/favicon.ico">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explore REAL City</title>
+<meta name="description" content="Sprint across rooftops, double-jump over neon streets, and climb skyscrapers. Explore REAL City in first person, right in your desktop browser.">
+<meta name="theme-color" content="#020828">
+<link rel="icon" href="./assets/favicon.ico">
+<link rel="canonical" href="./">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="REAL City">
+<meta property="og:title" content="Explore REAL City">
+<meta property="og:description" content="Sprint across rooftops, double-jump over neon streets, and climb skyscrapers. Explore REAL City in first person, right in your desktop browser.">
+<meta property="og:url" content="./">
+<meta property="og:image" content="./assets/explore-real-city.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Explore REAL City. An elevated train crosses a neon-lit avenue between blue skyscrapers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Explore REAL City">
+<meta name="twitter:description" content="Sprint across rooftops, double-jump over neon streets, and climb skyscrapers. Explore REAL City in first person, right in your desktop browser.">
+<meta name="twitter:image" content="./assets/explore-real-city.jpg">
+<meta name="twitter:image:alt" content="Explore REAL City. An elevated train crosses a neon-lit avenue between blue skyscrapers.">
 <style>canvas{width:100vw;height:100vh;display:block}
 body{margin:0;background:#10152b;color:white;font: bold 13px monospace;letter-spacing:2px;overflow:hidden}
 main{position:absolute;inset:0;text-align:center;background:linear-gradient(transparent 65%,#020615b8);overflow:auto}
@@ -52,6 +76,7 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
 }
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
+</head>
 <body class="arriving"><output></output><span id="audio">M  /  Music + FX</span><i></i>
 <main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME PAUSED</b>
 <button disabled>LOADING CITY…</button>
@@ -89,3 +114,5 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
   fitGuide()
 </script>
 <script type=module>import("./game.js").catch(error=>{console.error(error);document.querySelector("button").textContent="CITY LOAD FAILED · RELOAD"})</script>
+</body>
+</html>

@@ -44,7 +44,8 @@ export async function loadCity(onFrame) {
   city.setCameraPose(route.standardCamera)
   const streetLighting = installStreetLighting(city.scene)
   city.setFlightProgress = progress => {
-    lighting.setProgress(progress)
+    const palette=lighting.setProgress(progress)
+    if(palette)city.set(palette)
     streetLighting(progress)
   }
   return city

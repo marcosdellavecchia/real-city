@@ -89,12 +89,19 @@ export function installStreetLighting(scene) {
           'mix(cityDarkness(vDarkWorld,0.0), 1.0, max(0.82 * streetMix, 0.72 * moonMix))')
         .replace('#include <opaque_fragment>', `
           vec3 albedo = sqrt(max(diffuseColor.rgb, vec3(0.0)));
+          // Soften the blue cast on reflected light only. Keep neon and lit
+          // windows in their original hues, and keep distant towers blue.
+          float distanceToEye = length(cameraPosition - vDarkWorld);
+          float localFill = uStreetMix * (1.0 - smoothstep(40.0, 230.0, distanceToEye));
+          vec3 reflected = outgoingLight - totalEmissiveRadiance;
+          float brightness = dot(reflected, vec3(0.2126, 0.7152, 0.0722));
+          outgoingLight += 0.36 * localFill * (vec3(brightness) - reflected);
           if (streetMix > 0.0) {
-            vec3 bounce = vec3(0.075, 0.16, 0.32);
+            vec3 bounce = vec3(0.105, 0.15, 0.215);
             if (vDarkWorld.y < 14.0) {
               float pool = textureLod(uStreetMap, vDarkWorld.xz / ${span}.0 + 0.5, 0.0).r;
               float heightFade = 1.0 - smoothstep(5.0, 14.0, vDarkWorld.y);
-              bounce += vec3(0.72, 0.855, 1.005) * pool * heightFade;
+              bounce += vec3(0.96, 0.82, 0.63) * pool * heightFade;
             }
             outgoingLight += streetMix * bounce * (vec3(0.36) + 1.8 * albedo);
           }
@@ -105,7 +112,7 @@ export function installStreetLighting(scene) {
           float moonMix = uStreetMix * smoothstep(5.0, 22.0, vDarkWorld.y)
                         * smoothstep(0.0, 0.55, surface.y)
                         * max(dot(surface, moon), 0.0);
-          outgoingLight += moonMix * vec3(0.14, 0.23, 0.39) * (vec3(0.52) + albedo);
+          outgoingLight += moonMix * vec3(0.17, 0.235, 0.32) * (vec3(0.52) + albedo);
           // Panel joints at climbing distance. Fade before the lines become
           // subpixel so distant facades keep their original appearance.
           vec2 panels = abs(surface.y) > 0.7 ? vDarkWorld.xz / vec2(2.8, 1.4)
@@ -114,7 +121,7 @@ export function installStreetLighting(scene) {
           vec2 edge = abs(fract(panels + 0.5) - 0.5);
           vec2 seam = 1.0 - smoothstep(vec2(0.004), vec2(0.009) + footprint, edge);
           seam *= 1.0 - smoothstep(vec2(0.01), vec2(0.04), footprint);
-          float nearDetail = (1.0 - smoothstep(12.0, 48.0, length(cameraPosition - vDarkWorld)))
+          float nearDetail = (1.0 - smoothstep(12.0, 48.0, distanceToEye))
                            * smoothstep(0.5, 2.0, vDarkWorld.y);
           outgoingLight *= 1.0 - 0.24 * nearDetail * max(seam.x, seam.y);
           #include <opaque_fragment>

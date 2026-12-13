@@ -1,3 +1,4 @@
+import {styles,vehicle,installTrails} from './vehicle.js'
 import * as T from 'three'
 
 // Build a single vertex-coloured mesh per moving part, shared by all instances.
@@ -26,42 +27,8 @@ function model(draw) {
   return geometry
 }
 
-const steel=0x708caa, dark=0x101827, glass=0x18355b
-const ice=new T.Color(2.8,4.3,5), red=new T.Color(5,.07,.025), amber=new T.Color(4,1.5,.16)
-
-function car(type){
-  const van=type===2, taxi=type===1
-  const paint=[0x51739f,0xffb744,0xb6cbdf,0x47516d][type]
-  return model((box,disc,add)=>{
-    box(0,.41,0,4.18,.32,1.79,dark)
-    box(0,.7,0,4.45,.54,1.86,paint)
-    // Tapered glass cabin and roof overhang.
-    const cabin=new T.BoxGeometry(van?3.72:3.05,van?1.15:.65,1.74)
-    const p=cabin.attributes.position
-    for(let i=0;i<p.count;i++)if(p.getY(i)>0){
-      p.setX(i,p.getX(i)*(van ? .91 : .64)-.13)
-      p.setZ(i,p.getZ(i)*.89)
-    }
-    add(cabin,-.22,van?1.54:1.27,0,glass)
-    box(-.35,van?2.12:1.61,0,van?3.43:2,.08,1.57,paint)
-    if(van)box(-1,1.51,0,2.15,1.16,1.78,paint)
-    if(taxi)box(-.38,1.76,0,.34,.23,.73,amber)
-    for(const side of [-1,1]){
-      box(-.42,1.26,.85*side,.1,.66,.06,dark)
-      box(.84,1,side,.24,.11,.23,paint)
-      box(0,.56,.94*side,4.1,.065,.02,dark)
-      box(2.23,.73,.62*side,.05,.14,.49,ice)
-      box(-2.23,.75,.63*side,.05,.14,.53,red)
-      for(const x of [-1.39,1.39]){
-        disc(x,.36,.91*side,.355,.22,0x080c13,true)
-        disc(x,.36,1.03*side,.208,.025,steel,true)
-        disc(x,.36,1.05*side,.134,.023,dark,true)
-      }
-    }
-    box(2.24,.56,0,.035,.2,.9,dark)
-    box(-2.24,.59,0,.03,.16,.4,steel)
-  })
-}
+const steel=0x708caa, dark=0x101827
+const ice=new T.Color(2.8,4.3,5)
 
 // Opposing lanes join in a continuous turnaround at each end. Cars slow
 // down on the approach, and keep their relative spacing over the full lap.
@@ -181,20 +148,23 @@ export function installCityLife(scene,solids){
   const fleet=avenues.flatMap(road=>Array.from({length:road.count},(_,i)=>({
     road,phase:(i+.16*Math.sin(i*5))/road.count,period:lane(road,0).period
   })))
-  const bodies=Array.from({length:4},(_,i)=>batch('Traffic '+i,car(i),Math.ceil((fleet.length-i)/4)))
+  const bodies=styles.map((_,i)=>batch('Traffic '+i,vehicle(model,i),Math.ceil((fleet.length-i)/styles.length)))
+  const updateTrails=installTrails(scene,fleet,lane)
   const glow=batch('Headlight reflections',new T.PlaneGeometry(12,4).rotateX(-Math.PI/2),fleet.length,
     new T.ShaderMaterial({
       transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      vertexShader:`varying vec2 v;
-        void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 v;
+      vertexShader:`varying vec2 v; varying vec3 tint;
+        void main(){v=uv;tint=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 v; varying vec3 tint;
         void main(){
           float x=v.x*12.-6., z=abs(v.y-.5)*4.;
           float beam=exp(-.24*(x-2.)*(x-2.)-2.*z*z);
           float tail=exp(-1.2*(x+3.)*(x+3.)-4.*z*z);
-          gl_FragColor=vec4(vec3(.24,.46,.78)*beam+vec3(.8,.045,.02)*tail,1.);
+          float sill=exp(-.65*x*x-5.*(z-.87)*(z-.87));
+          gl_FragColor=vec4(vec3(.24,.46,.78)*beam+tint*(.16*tail+.085*sill),1.);
         }`
     }))
+  fleet.forEach((_,i)=>glow.setColorAt(i,new T.Color(...styles[i%styles.length].light)))
   const walkers=avenues.flatMap(road=>Array.from({length:12},(_,i)=>({
     x:road.west+12+i*(road.east-road.west-24)/12,
     z:road.z+(i%2?9.36:-9.36),phase:i*1.8,speed:1.15+.3*Math.sin(i)
@@ -241,12 +211,13 @@ export function installCityLife(scene,solids){
   let time=0
   function update(dt){
     time+=dt
+    updateTrails(time)
     roofs.forEach(({x,y,z},i)=>place(fans,i,x,y+1.08,z,time*(1.7+i%5)+i))
     fleet.forEach((vehicle,i)=>{
       const {x,z,yaw}=lane(vehicle.road,vehicle.phase+time/vehicle.period)
       vehicle.x=x
       vehicle.z=z
-      place(bodies[i%4],Math.floor(i/4),x,.025,z,yaw)
+      place(bodies[i%styles.length],Math.floor(i/styles.length),x,.025,z,yaw)
       place(glow,i,x,.09,z,yaw)
       contact(i,x,z,yaw,6.1,2.95)
     })

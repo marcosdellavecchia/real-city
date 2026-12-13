@@ -56,3 +56,30 @@ test('roof units are climbable and moving props stay outside the collision list'
   for(const m of world.children.filter(m=>m.isInstancedMesh))
     assert.ok(m.instanceMatrix.array.every(Number.isFinite))
 })
+
+test('neon trails stay attached to both rear lights and fade through turns',()=>{
+  const scene=new T.Scene()
+  const {fleet,update}=installCityLife(scene,[])
+  const {position,color}=scene.getObjectByName('Traffic light trails').geometry.attributes
+  const stride=position.count/fleet.length
+  const matrix=new T.Matrix4()
+  for(const dt of [0,.01,12,13,2,28,1]){
+    update(dt)
+    fleet.forEach((car,i)=>{
+      const body=scene.getObjectByName('Traffic '+i%4)
+      body.getMatrixAt(Math.floor(i/4),matrix)
+      for(const side of [0,1]){
+        const first=i*stride+side*2
+        const light=new T.Vector3(-2.22,.72,side ? .69 : -.69).applyMatrix4(matrix)
+        const center=k=>new T.Vector3().fromBufferAttribute(position,k)
+          .lerp(new T.Vector3().fromBufferAttribute(position,k+1),.5)
+        assert.ok(center(first).distanceTo(light)<.001)
+        for(let j=4;j<stride;j+=4){
+          assert.ok(center(first+j).distanceTo(center(first+j-4))<.6)
+          assert.ok(color.getX(first+j)<color.getX(first+j-4))
+        }
+        assert.equal(color.getX(first+stride-4),0)
+      }
+    })
+  }
+})

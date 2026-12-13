@@ -12,6 +12,10 @@ Move with WASD or the arrow keys and aim with the mouse. If mouse capture is una
 
 The GLB is a standalone copy of the landing asset. The renderer, Midnight settings, window and ground textures, and billboard media are copied from real-landing. Only when deliberately updating the bundled assets, run `node sync-city.mjs ../real-landing` from the project root. This optional step overwrites the local renderer and asset copies. The title screen uses the landing camera, then gameplay takes over the camera pose. The collision mesh loads independently to keep raycasting changes out of the renderer. Collision probes sample the model at several heights, so narrow ledges and overhangs can catch the player.
 
-Audio starts on entry and pauses with the game. Press M during play to cycle through music and effects, effects only, and muted. The original 120 BPM electronic score “Night Transit” and movement sounds use Web Audio, with no streamed audio. The elevated train crosses the starting view shortly after entry. Its sound follows the nearest car. The railway, drifting particles and rooftop warning lights are scenery.
+Audio starts on entry and pauses with the game. Press M during play to cycle through music and effects, effects only, and muted. The original 120 BPM electronic score “Night Transit” and movement sounds use Web Audio, with no streamed audio. The elevated train crosses the starting view shortly after entry. Its sound follows the nearest car. You can land on the elevated track and run along it. The moving train remains non-blocking.
 
 Two avenues carry ambient traffic with directional motor and tire sounds. Cars and pedestrians are non-blocking scenery. Rooftop ventilation units are solid, so you can climb onto them and jump from the fan grilles. Run `node --test *.test.js` in this directory to check the game logic.
+
+## Link previews
+
+The build writes absolute canonical, Open Graph and X card URLs into dist/index.html. Vercel builds use VERCEL_PROJECT_PRODUCTION_URL, falling back to VERCEL_URL. To use a custom domain or another host, set SITE_URL to the full public origin (for example, https://game.example.com) before building. Local builds default to http://127.0.0.1:8090.

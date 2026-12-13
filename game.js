@@ -1,3 +1,5 @@
+import {createRunner} from './runner.js'
+import {installRailway} from './railway.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -36,9 +38,17 @@ installBeacons(city.scene,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
 const life=installCityLife(city.scene,solids)
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
 pos.y-=cast(pos,down,310)
+const runner=createRunner(city.scene)
+const probe=new V(), direction=new V()
+function handClearance(wrist){
+ probe.set(wrist.x,wrist.y,0).applyAxisAngle(up,yaw).add(pos)
+ direction.set(-Math.sin(yaw),0,-Math.cos(yaw))
+ return cast(probe,direction,.75)
+}
 const spawn=pos.clone(),keys=new Set(),held=k=>+keys.has(k)
 let yaw=Math.PI+.09,pitch=.18,jumps=0,dash=0,boost=0,climbing=false
 function reset(){
+ runner.reset()
  pos.copy(spawn);vel.setScalar(0);yaw=Math.PI+.09;pitch=.18;jumps=dash=boost=0
 }
 const audioLabel=document.querySelector('#audio')
@@ -58,6 +68,8 @@ function startAudio(){
 
 // Read the renderer's moving car transforms, including when the train wraps.
 const train=city.scene.getObjectByName('Skyrail train')
+const walkway=installRailway(train,solids)
+if(walkway)city.scene.add(walkway)
 const cars=train?.children.find(m=>m.isInstancedMesh)
 const carMatrix=new T.Matrix4(), offset=new V()
 function updateSound(dt){
@@ -193,6 +205,7 @@ function frame(elapsed){
  for(let i=0;i<count;i++){climbing=false;step(dt/count)}
  hud.textContent=Math.round(Math.hypot(vel.x,vel.z)*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+(climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY')
  fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
+ runner.update(dt,pos,vel,yaw,pitch,climbing,boost>0,handClearance)
  city.setCameraPose(playerPose())
  updateSound(dt)
 }

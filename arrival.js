@@ -38,13 +38,31 @@ export function cityNear(z) {
 
 export function createFlightLighting(params) {
   const sky=new Color(params.ambientSky), ground=new Color(params.ambientGround)
-  const skyEnd=new Color('#274677'), groundEnd=new Color('#152c50')
+  const skyEnd=new Color('#3c5478'), groundEnd=new Color('#282d41')
   const strengths=params.darkLights.map(light=>light.strength)
-  const {ambient,exposure}=params
+  const {ambient,exposure,grade,colorGrade,bloom,bloomThreshold}=params
+  // Preserve the landing palette at a distance. In play let the materials
+  // and emissive windows supply their own colours under the blue rim lights.
+  const surfaces=Object.entries({
+    facadeColor:'#495a70',groundColor:'#384658',roofColor:'#1c2939',windowColor:'#c8eaff'
+  }).map(([key,end])=>[key,new Color(params[key]),new Color(end)])
+  const tint=new Color()
   let weight=0, previous=-1
   return {
     setProgress(progress) {
-      weight=MathUtils.smoothstep(progress,.2,.94)
+      const next=MathUtils.smoothstep(progress,.2,.94)
+      if(next===weight)return
+      weight=next
+      const mix=(from,to)=>MathUtils.lerp(from,to,weight)
+      const palette={
+        grade:mix(grade,.4),
+        colorGrade:{saturation:mix(colorGrade.saturation,1.29),
+          contrast:mix(colorGrade.contrast,.97),temperature:mix(colorGrade.temperature,.12)},
+        bloom:mix(bloom,.19),bloomThreshold:mix(bloomThreshold,.42)
+      }
+      for(const [key,start,end] of surfaces)
+        palette[key]='#'+tint.lerpColors(start,end,weight).getHexString()
+      return palette
     },
     apply(camera,pose,hemisphere,uniforms,renderer,settings) {
       camera.near=cityNear(pose.position[2])
