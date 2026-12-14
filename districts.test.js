@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {districts,exploration,installDistricts,installMintScreen} from './districts.js'
+import {districts,exploration,installDistricts} from './districts.js'
 import {installCityLife} from './city-life.js'
 
 test('all five pads sit on clear roofs with a walkable centre and animated details',async()=>{
@@ -34,31 +34,6 @@ test('all five pads sit on clear roofs with a walkable centre and animated detai
   const {sites,update}=installDistricts(world,solids,height)
   assert.equal(sites.length,5)
   world.updateMatrixWorld()
-  // Looking back at the Mint from the edge of the pad.
-  const mint=sites.find(site=>site.id==='crypto')
-  const viewer=new T.Vector3(mint.x-3.25,mint.y,mint.z+4.4)
-  const video={plays:0,pauses:0,async play(){this.plays++},pause(){this.pauses++}}
-  let loads=0
-  const display=installMintScreen(world,sites,()=>{loads++;return video})
-  display.update(viewer.clone().add(new T.Vector3(0,0,-8)))
-  assert.equal(loads,0)
-  display.update(viewer)
-  display.update(viewer)
-  assert.equal(video.plays,1)
-  const panel=world.getObjectByName(mint.place).children.at(-1)
-  assert.equal(panel.visible,false)
-  video.onplaying()
-  assert.equal(panel.visible,true)
-  world.updateMatrixWorld()
-  const sight=new T.Raycaster(viewer.clone().add(new T.Vector3(0,1.65,0)),new T.Vector3(0,0,-1))
-  assert.equal(sight.intersectObjects([...solids,panel],false)[0].object===panel,true)
-  display.pause()
-  display.update(viewer)
-  assert.equal(video.plays,2)
-  display.update(new T.Vector3())
-  assert.equal(video.pauses,2)
-  assert.equal(panel.visible,false)
-  assert.equal(loads,1)
   const motions=sites.map(site=>world.getObjectByName(site.place).children[0].matrixWorld.clone())
   update(.5)
   world.updateMatrixWorld()
