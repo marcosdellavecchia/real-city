@@ -87,10 +87,13 @@ test('guide tracks heading, ignores visits below a roof and remembers completed 
   ]))
   assert.deepEqual([...exploration(sites,panel).visited],['perps','crypto','liquidity','rwa','oracles'])
   saved.clear()
-  const route=exploration(sites,panel)
+  const rewards=[]
+  const reward=(site,count,total)=>rewards.push([site.id,count,total])
+  const route=exploration(sites,panel,reward)
   const pos={x:30,y:0,z:-185}
   route.update(1,pos,0)
   assert.equal(route.visited.size,0)
+  assert.equal(rewards.length,0)
   route.toggle(pos)
   pos.z+=20
   route.update(.1,pos,0)
@@ -104,5 +107,11 @@ test('guide tracks heading, ignores visits below a roof and remembers completed 
   assert.equal(route.visited.size,5)
   route.update(5,sites[0],0)
   assert.match(panel.textContent,/ALL ROOFTOPS/)
-  assert.equal(exploration(sites,panel).visited.size,5)
+  const restored=exploration(sites,panel,reward)
+  assert.equal(restored.visited.size,5)
+  for(const site of sites)restored.update(1,site,0)
+  assert.deepEqual(rewards,sites.map((s,i)=>[s.id,i+1,sites.length]))
+  saved.clear()
+  exploration(sites,panel,reward).update(.1,sites[2],0)
+  assert.deepEqual(rewards.at(-1),[sites[2].id,1,sites.length])
 })

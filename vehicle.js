@@ -6,7 +6,10 @@ export const styles=[
   {paint:0x29445a, light:[.04,3.2,5], canopy:[[-1.9,.88,.68],[-.77,1.35,.77],[.06,1.38,.77],[1.45,.72,.61]]},
   {paint:0x59422e, light:[5,1.65,.055], canopy:[[-1.81,.88,.74],[-1.2,1.56,.79],[.26,1.56,.8],[1.46,.73,.64]]},
   {paint:0x8098ac, light:[.34,1.36,5], canopy:[[-2,.93,.76],[-1.82,1.83,.8],[.42,1.83,.8],[1.71,.72,.63]]},
-  {paint:0x433764, light:[2.6,.2,5], canopy:[[-1.88,.89,.7],[-.48,1.27,.73],[.2,1.25,.75],[1.55,.71,.57]]}
+  {paint:0x433764, light:[2.6,.2,5], canopy:[[-1.88,.89,.7],[-.48,1.27,.73],[.2,1.25,.75],[1.55,.71,.57]]},
+  {paint:0x102448,light:[.05,2.8,5],bike:true},
+  {paint:0xdba550,light:[4,1.84,.22],canopy:[[-1.62,.91,.78],[-.8,1.47,.83],[.52,1.47,.83],[1.5,.76,.71]]},
+  {paint:0x426591,light:[.14,3.7,2.8],canopy:[[-2.09,2.17,.92],[.64,2.17,.92],[1.73,1.59,.9],[2.06,.72,.81]]}
 ]
 const rearX=-2.22, rearY=.72, rearZ=.69
 const ink=0x070e1c, glass=0x142c4e
@@ -38,6 +41,28 @@ export function vehicle(model,type){
   const {paint,light,canopy}=styles[type]
   const neon=new T.Color(...light), white=new T.Color(3,4,5)
   return model((box,disc,add)=>{
+    if(type===4){
+      // Enclosed electric bike, with a low rider behind the windscreen.
+      for(const x of [-1.04,1.04]){
+        disc(x,.46,0,.46,.34,ink,true)
+        for(const side of [-1,1]){
+          disc(x,.46,.18*side,.37,.035,neon,true)
+          disc(x,.46,.21*side,.29,.03,glass,true)
+        }
+      }
+      add(shell([[-1.41,.84,.21],[-.75,1,.32],[.44,1.16,.38],[1.43,.86,.2]],.38),0,0,0,paint)
+      for(const side of [-1,1]){
+        box(0,.7,.35*side,1.88,.06,.045,neon)
+        box(-1.42,.78,.14*side,.05,.09,.12,neon)
+        box(.02,.75,.39*side,.26,.66,.15,ink)
+        add(new T.BoxGeometry(.61,.15,.15).rotateZ(-.32),.31,1.25,side*.28,ink)
+      }
+      add(new T.BoxGeometry(.42,.68,.49).rotateZ(-.54),-.08,1.17,0,ink)
+      add(new T.SphereGeometry(.24,10,7),.16,1.61,0,glass)
+      box(.35,1.63,0,.12,.09,.35,neon)
+      box(1.44,.81,0,.04,.1,.32,white)
+      return
+    }
     add(shell([[-2.2,.86,.87],[-1.41,.94,1.01],[.55,.81,.94],
       [1.43,.78,1.01],[2.22,.58,.8]],.22),0,0,0,paint)
     add(shell(canopy,.54),0,0,0,glass)
@@ -77,6 +102,18 @@ export function vehicle(model,type){
       for(const s of [-1,1])for(let i=0;i<3;i++)
         box(-1.55+i*.21,1.46,s*.827,.105,.31,.022,neon)
     }
+    if(type===5){
+      box(-.18,1.59,0,.42,.23,.87,neon)
+      for(const side of [-1,1])for(let i=0;i<7;i++)
+        box(-.72+i*.23,.45+(i%2)*.13,side*.98,.22,.13,.05,i%2?white:neon)
+    }
+    if(type===6){
+      box(-.72,1.49,0,2.78,1.46,1.89,paint)
+      for(const side of [-1,1]){
+        box(-.73,1.86,side*.95,2.74,.065,.03,neon)
+        for(let i=0;i<3;i++)box(-.51+i*.23,1.44,side*.95,.12,.39,.03,white)
+      }
+    }
     if(type===3){
       for(const s of [-1,1])box(-1.94,.99,.54*s,.09,.36,.07,ink)
       box(-1.94,1.18,0,.25,.065,1.92,paint)
@@ -93,7 +130,7 @@ export function installTrails(scene,fleet,lane){
   const positions=new T.BufferAttribute(new Float32Array(fleet.length*(segments+1)*4*3),3)
   positions.setUsage(T.DynamicDrawUsage)
   fleet.forEach((_,i)=>{
-    const color=styles[i%styles.length].light
+    const color=styles[fleet[i].type].light
     for(let j=0;j<=segments;j++){
       const fade=.48*(1-j/segments)**2
       for(let k=0;k<4;k++){
@@ -114,8 +151,21 @@ export function installTrails(scene,fleet,lane){
   ribbons.name='Traffic light trails'
   scene.add(ribbons)
   return time=>{
+    let changed=false
     let vertex=0
-    for(const {road,phase,period} of fleet){
+    for(const car of fleet){
+      const {road,phase,period,type}=car
+      if(!car.near){
+        if(car.trail){
+          positions.array.fill(0,vertex*3,(vertex+(segments+1)*4)*3)
+          changed=true
+          car.trail=false
+        }
+        vertex+=(segments+1)*4
+        continue
+      }
+      changed=car.trail=true
+      const [back,height,width]=type===4?[-1.42,.78,.14]:[rearX,rearY,rearZ]
       for(let j=0;j<=segments;j++){
         const f=j/segments
         const {x,z,yaw}=lane(road,phase+(time-duration*f)/period)
@@ -124,12 +174,13 @@ export function installTrails(scene,fleet,lane){
           // A bevel across the ribbon keeps it visible from rooftops and streets.
           const r=.078*(1-.8*f)
           for(let edge=-1;edge<=1;edge+=2){
-            const lateral=side*(rearZ+edge*r)
-            positions.setXYZ(vertex++,x+c*rearX+s*lateral,rearY+.025+edge*r,z-s*rearX+c*lateral)
+            const lateral=side*(width+edge*r)
+            positions.setXYZ(vertex++,x+c*back+s*lateral,height+.025+edge*r,z-s*back+c*lateral)
           }
         }
       }
     }
-    positions.needsUpdate=true
+    ribbons.visible=fleet.some(car=>car.near)
+    if(changed)positions.needsUpdate=true
   }
 }

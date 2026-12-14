@@ -51,9 +51,9 @@ export function createMix(ctx) {
     src.start(time,Math.random())
     src.stop(time+seconds)
   }
-  function ambience(freq,pan=false) {
+  function ambience(freq,pan=false,clip=buffer) {
     const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), volume=ctx.createGain()
-    src.buffer=buffer
+    src.buffer=clip
     src.loop=true
     filter.type='bandpass'
     filter.frequency.value=freq
@@ -70,6 +70,26 @@ export function createMix(ctx) {
   }
   const motor=ambience(210,true), tires=ambience(930,true)
   const wind=ambience(420), rail=ambience(115,true), wheels=ambience(1250,true)
+  // A single reusable bed of overlapping vowel-like syllables. Generate it
+  // at speech bandwidth, with no per-pedestrian audio nodes.
+  const murmur=ctx.createBuffer(1,12000*8,12000)
+  const voices=murmur.getChannelData(0)
+  for(let i=0;i<126;i++){
+    const start=Math.floor(Math.random()*voices.length)
+    const pitch=110+Math.random()*122
+    const length=1400+Math.floor(Math.random()*2600)
+    const harmonic=2+Math.floor(Math.random()*4)
+    for(let j=0;j<length;j++){
+      const t=j/length,a=j*pitch*Math.PI/6000*(1+.07*t)
+      voices[(start+j)%voices.length]+=.044*Math.sin(Math.PI*t)*
+        (Math.sin(a)+.6*Math.sin(a*harmonic)+.25*Math.sin(a*(harmonic+4)))
+    }
+  }
+  const conversation=ambience(650,true,murmur)
+  const bikeMotor=ambience(1570,true),rotors=ambience(330,true)
+  const horn=ctx.createStereoPanner()
+  horn.connect(effects)
+  let nextHorn=ctx.currentTime+14,altitude=0
   // Keep percussion and sub mono. Spread the detuned upper voices, then
   // send their reflections to the opposite side of the stereo field.
   function layer(pan,cutoff) {
@@ -169,6 +189,18 @@ export function createMix(ctx) {
       music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
       effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)
     },
+    discover(complete){
+      const t=ctx.currentTime
+      // D major arpeggio, spanning two octaves on the final roof.
+      const notes=complete?[62,69,74,78,81,86]:[74,81,86]
+      tone(effects,t,'sine',147,.54,.13,146)
+      notes.forEach((note,i)=>{
+        const at=t+i*.105,f=hz(note)
+        const sustain=i===notes.length-1?1.1:.5
+        tone(effects,at,'sine',f,sustain,.12,f,.012)
+        tone(effects,at,'triangle',f*.501,sustain*.75,.048,f*.5,.018)
+      })
+    },
     jump(second){
       const t=ctx.currentTime
       noise(effects,t,980,.32,.16,.025)
@@ -198,12 +230,22 @@ export function createMix(ctx) {
       tone(effects,t,'sine',130,.28,.32*intensity,42)
       noise(effects,t,630,.22,.32*intensity)
     },
-    traffic(level,pan){
+    traffic(level,pan,bikes=0,bikePan=0,drones=0,dronePan=0,crowd=0,crowdPan=0,height=0){
+      const now=ctx.currentTime
+      altitude=Math.min(1,Math.max(0,height/110))
+      bikeMotor(.15*bikes,bikePan)
+      rotors(.26*drones*(.8+.2*Math.sin(now*49)),dronePan)
+      conversation(.45*crowd,crowdPan)
+      if(now>nextHorn&&level>.36){
+        horn.pan.setValueAtTime(pan,now)
+        for(const freq of [370,466])tone(horn,now,'triangle',freq,.39,.029,freq*.985,.044)
+        nextHorn=now+26+Math.random()*30
+      }
       motor(.41*level,pan)
       tires(.075*level,pan)
     },
     move(speed,step,climbing,distance,pan){
-      wind(.014+Math.min(1,speed/35)**2*.23)
+      wind(.014+.073*altitude+Math.min(1,speed/35)**2*.23)
       const passing=1/(1+(distance/42)**2)
       rail(.92*passing,pan)
       wheels(.19*passing,pan)

@@ -69,7 +69,7 @@ const districtWindows=districts.map(({x,z,accent})=>{
   `
 }).join('')
 
-export function installStreetLighting(scene,phase={value:0}) {
+export function installStreetLighting(scene,phase={value:0},officeClock={value:0}) {
   const map = {value:streetMap(scene)}
   const noise = {value:surfaceNoise()}
   const amount = {value:0}
@@ -97,6 +97,7 @@ export function installStreetLighting(scene,phase={value:0}) {
       if(avenue)shader.uniforms.uNeonPhase=phase
       if(paving)shader.uniforms.uSurfaceNoise=noise
       if(tower){
+        shader.uniforms.uOfficeClock=officeClock
         shader.vertexShader='varying float vTower; varying float vRoof;\n'+shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\n'+towerVertex+'\n vRoof = modelMatrix[3].y * 2.0;')
         shader.fragmentShader=facadeShader+shader.fragmentShader

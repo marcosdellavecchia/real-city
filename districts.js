@@ -279,7 +279,7 @@ export function installSigns(scene,solids,sites){
 }
 
 const saveKey='real-city.visits.v1'
-export function exploration(sites,panel){
+export function exploration(sites,panel,onDiscover){
   const visited=new Set()
   try{
     const saved=JSON.parse(localStorage.getItem(saveKey))
@@ -311,8 +311,9 @@ export function exploration(sites,panel){
       visited.add(nearest.id)
       try{localStorage.setItem(saveKey,JSON.stringify([...visited]))}catch{}
       notice=nearest.place+'  /  DISCOVERED   ·   '+visited.size+' OF '+sites.length
-      remaining=4
+      remaining=onDiscover?0:4
       if(guide)choose(pos)
+      onDiscover?.(nearest,visited.size,sites.length)
     }
     let text=remaining>0?notice:''
     if(guide&&remaining<=0){

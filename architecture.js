@@ -7,6 +7,7 @@ export const towerVertex = `
 
 export const facadeShader = `
 varying float vTower;
+uniform float uOfficeClock;
 float suiteSeed(vec2 id) {
   vec3 p = fract(id.xyx * vec3(.1031, .1099, .1171));
   p += dot(p, p.yzx + 33.33);
@@ -74,7 +75,11 @@ vec3 towerSurface(vec3 p, vec3 n, vec3 eye, vec3 light, vec3 emission, vec3 tint
   vec2 slope = -vec2(front ? eye.x : eye.z, eye.y) * 3.6 / (bay * facing);
   vec2 pane = (uv - inset) / (1.0 - 2.0 * inset);
   vec3 lamp = mix(tint, vec3(1.0,.67,.39), step(.79, floorSeed) * .85);
+  // Only a few rooms change occupancy. Stagger the transitions by suite
+  // and ease them over a second to avoid a citywide flicker.
+  float cycle = abs(fract(uOfficeClock + seed * 7.0 + floorSeed) - .5);
   float lit = step(.79, seed * .67 + floorSeed * .57);
+  lit *= 1.0 - .91 * step(.73, fract(seed * 11.0)) * smoothstep(.31,.34,cycle);
   vec3 room = roomInterior(pane, slope, seed, lamp, aa) * (.032 + lit * (.48 + .48 * seed));
   // Roller shades vary by office. Fade the slats before they alias.
   float shade = smoothstep(.45 - blur, .46 + blur, pane.y - .43 * fract(seed * 3.0)) * step(.59,seed);

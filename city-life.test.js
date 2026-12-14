@@ -66,11 +66,12 @@ test('neon trails stay attached to both rear lights and fade through turns',()=>
   for(const dt of [0,.01,12,13,2,28,1]){
     update(dt)
     fleet.forEach((car,i)=>{
-      const body=scene.getObjectByName('Traffic '+i%4)
-      body.getMatrixAt(Math.floor(i/4),matrix)
+      const body=scene.getObjectByName('Traffic '+car.type)
+      body.getMatrixAt(car.slot,matrix)
       for(const side of [0,1]){
         const first=i*stride+side*2
-        const light=new T.Vector3(-2.22,.72,side ? .69 : -.69).applyMatrix4(matrix)
+        const light=(car.type===4?new T.Vector3(-1.42,.78,side ? .14 : -.14)
+          :new T.Vector3(-2.22,.72,side ? .69 : -.69)).applyMatrix4(matrix)
         const center=k=>new T.Vector3().fromBufferAttribute(position,k)
           .lerp(new T.Vector3().fromBufferAttribute(position,k+1),.5)
         assert.ok(center(first).distanceTo(light)<.001)
@@ -81,5 +82,37 @@ test('neon trails stay attached to both rear lights and fade through turns',()=>
         assert.equal(color.getX(first+stride-4),0)
       }
     })
+  }
+})
+
+test('nearby models replace distant silhouettes without changing traffic or spatial audio',()=>{
+  const world=new T.Scene()
+  const life=installCityLife(world,[])
+  const {fleet,walkers,update,trafficSound}=life
+  assert.equal(fleet.length,60)
+  assert.equal(new Set(fleet.map(v=>v.type)).size,7)
+  assert.ok(walkers.length>=100)
+  const bike=fleet.find(v=>v.type===4)
+  const eye=new T.Vector3(bike.x,1,bike.z)
+  update(0,eye)
+  assert.ok(bike.near)
+  assert.ok(trafficSound(eye,0)[2]>.9)
+  const observer=walkers.find(p=>p.pose==='chat')
+  assert.ok(trafficSound(new T.Vector3(observer.x,1,observer.z),0)[6]>.9)
+  const sound=trafficSound(eye,0)
+  const far=new T.Vector3(0,480,-1600)
+  update(0,far)
+  assert.deepEqual(trafficSound(eye,0),sound)
+  assert.equal(world.getObjectByName('Distant traffic').count,fleet.length+life.parked.length)
+  assert.equal(world.getObjectByName('Traffic light trails').visible,false)
+  assert.equal(world.getObjectByName('Walking legs').count,0)
+  update(0,far,new T.Vector3(0,0,-1))
+  assert.equal(world.getObjectByName('Distant traffic').count,0)
+  update(0,eye)
+  assert.ok(bike.near)
+  assert.equal(world.getObjectByName('Traffic light trails').visible,true)
+  for(const mesh of world.children.filter(m=>m.isInstancedMesh)){
+    assert.ok(mesh.count<=mesh.instanceMatrix.count)
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
   }
 })

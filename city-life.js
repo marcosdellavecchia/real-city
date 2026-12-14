@@ -1,3 +1,5 @@
+import {commuters,crowdMeshes} from './crowd.js'
+import {airTraffic} from './air-traffic.js'
 import {styles,vehicle,installTrails} from './vehicle.js'
 import * as T from 'three'
 
@@ -34,11 +36,15 @@ const ice=new T.Color(2.8,4.3,5)
 // Opposing lanes join in a continuous turnaround at each end. Cars slow
 // down on the approach, and keep their relative spacing over the full lap.
 export const avenues=[
-  {west:-151,east:207,z:-238,count:17},
-  {west:-68,east:263,z:266,count:14}
+  {west:-151,east:207,z:-238,count:20,speed:14,types:[0,3,5,1,4]},
+  {west:-68,east:263,z:266,count:18,speed:13,types:[3,2,0,5,6,1]},
+  {west:-128,east:-68,z:-99,count:7,speed:9,types:[4,4,0,2]},
+  {west:-78,east:-7,z:-47,count:8,speed:10,types:[6,0,4,1]},
+  {west:208,east:268,z:-43,count:7,speed:8,types:[5,6,5,0]}
 ]
-const radius=4.8, speed=14, cornerSpeed=5, ramp=1.4
+const radius=4.8, cornerSpeed=5, ramp=1.4
 export function lane(road,phase){
+  const speed=road.speed??14
   const length=road.east-road.west
   const rampDistance=(speed+cornerSpeed)*ramp/2
   const straight=2*ramp+(length-2*rampDistance)/speed
@@ -108,7 +114,7 @@ function flatRoofs(solids){
   return sites
 }
 
-export function installCityLife(scene,solids){
+export function installCityLife(scene,solids,sites=[]){
   const material=new T.MeshBasicMaterial({vertexColors:true})
   const dummy=new T.Object3D()
   function batch(name,geometry,count,mat=material){
@@ -138,7 +144,6 @@ export function installCityLife(scene,solids){
   }),roofs.length)
   const collision=new T.BoxGeometry(2.8,1.15,2.8)
   roofs.forEach(({x,y,z},i)=>{
-    place(units,i,x,y,z)
     const obstacle=new T.Mesh(collision,material)
     obstacle.position.set(x,y+.575,z)
     obstacle.updateMatrixWorld()
@@ -146,10 +151,24 @@ export function installCityLife(scene,solids){
     solids.push(obstacle)
   })
 
+  const air=airTraffic(scene,model,batch,place,roofs)
   const fleet=avenues.flatMap(road=>Array.from({length:road.count},(_,i)=>({
-    road,phase:(i+.16*Math.sin(i*5))/road.count,period:lane(road,0).period
+    road,type:road.types[i%road.types.length],
+    phase:(i+.1*Math.sin(i*5))/road.count,period:lane(road,0).period
   })))
-  const bodies=styles.map((_,i)=>batch('Traffic '+i,vehicle(model,i),Math.ceil((fleet.length-i)/styles.length)))
+  // Stationary pickups share the moving vehicles' geometry and draw calls.
+  const parked=[[-130,-231,4],[-123,-231,4],[32,-245.14,5],[39,-245.14,3],
+    [120,273.14,3],[127,273.14,0],[-101,-106,4],[-35,-39.86,6],[220,-35.86,5],[227,-35.86,5],
+    [-128,164,3],[-135,164,0],[-215,-186,4],[-211,-186,4],[158,-68,5],[165,-68,6]]
+    .map(([x,z,type])=>({x,z,type,yaw:Math.PI}))
+  const vehicles=[...fleet,...parked]
+  const bodies=styles.map((_,i)=>batch('Traffic '+i,vehicle(model,i),vehicles.filter(v=>v.type===i).length))
+  const distant=batch('Distant traffic',model(box=>{
+    box(0,.56,0,4.36,.72,1.92,0x48618c)
+    box(-.31,1.12,0,2.47,.53,1.54,0x13243c)
+    box(-2.21,.72,0,.08,.13,1.64,new T.Color(4,.1,.04))
+    box(2.21,.59,0,.08,.13,1.62,ice)
+  }),vehicles.length)
   const updateTrails=installTrails(scene,fleet,lane)
   const glow=batch('Headlight reflections',new T.PlaneGeometry(12,4).rotateX(-Math.PI/2),fleet.length,
     new T.ShaderMaterial({
@@ -165,33 +184,12 @@ export function installCityLife(scene,solids){
           gl_FragColor=vec4(vec3(.24,.46,.78)*beam+tint*(.16*tail+.085*sill),1.);
         }`
     }))
-  fleet.forEach((_,i)=>glow.setColorAt(i,new T.Color(...styles[i%styles.length].light)))
-  const walkers=avenues.flatMap(road=>Array.from({length:12},(_,i)=>({
-    x:road.west+12+i*(road.east-road.west-24)/12,
-    z:road.z+(i%2?9.36:-9.36),phase:i*1.8,speed:1.15+.3*Math.sin(i)
-  })))
-  // Shorter pedestrian-only routes through the interior blocks.
-  const plazas=[[-20,-59],[212,-62],[-45,-51],[-78,2],[188,2],[75,34],
-    [82,45],[-60,54],[-210,59],[-153,169],[-36,194]]
-  plazas.forEach(([x,z],i)=>{
-    walkers.push({x,z,phase:i*5,speed:1.3+.17*Math.cos(i)})
-    walkers.push({x,z:z-.67,phase:i*5+47,speed:1.62})
-  })
-  const people=batch('Commuters',model(box=>{
-    box(0,1.13,0,.34,.67,.46,0xb9c9e3)
-    box(-.19,1.15,0,.16,.42,.33,dark)
-    box(0,1.64,0,.28,.32,.28,0xb9907a)
-    box(-.02,1.76,0,.3,.16,.31,dark)
-  }),walkers.length)
-  const legs=batch('Walking legs',model(box=>{
-    box(0,-.38,0,.18,.76,.18,0x263552)
-    box(.05,-.77,0,.28,.1,.19,0x7d90aa)
-  }),walkers.length*2)
-  const arms=batch('Swinging arms',model(box=>box(0,-.3,0,.15,.62,.14,0x374975)),walkers.length*2)
-  walkers.forEach((_,i)=>people.setColorAt(i,new T.Color([0xf29a65,0x4a83b1,0xe4e8f0,0x8265aa,0x51988e][i%5])))
+  const lights=styles.map(s=>new T.Color(...s.light))
+  const walkers=commuters(avenues,sites)
+  const crowd=crowdMeshes(model,batch,walkers)
   // A single transparent pass grounds the moving silhouettes on bright roads.
   const shadows=batch('Contact shadows',new T.PlaneGeometry().rotateX(-Math.PI/2),
-    fleet.length+walkers.length,new T.ShaderMaterial({
+    vehicles.length+walkers.length,new T.ShaderMaterial({
       transparent:true,depthWrite:false,
       vertexShader:`varying vec2 v;
         void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
@@ -202,52 +200,95 @@ export function installCityLife(scene,solids){
         }`
     }))
   const shadowTransform=new T.Object3D()
-  function contact(index,x,z,yaw,length,width){
-    shadowTransform.position.set(x,.07,z)
+  function contact(x,y,z,yaw,length,width){
+    shadowTransform.position.set(x,y+.07,z)
     shadowTransform.rotation.y=yaw
     shadowTransform.scale.set(length,1,width)
     shadowTransform.updateMatrix()
-    shadows.setMatrixAt(index,shadowTransform.matrix)
+    shadows.setMatrixAt(shadows.count++,shadowTransform.matrix)
   }
-  let time=0
-  function update(dt){
+  let time=0,eye,forward
+  // Conservative rear cull leaves a wide margin for sprint FOV and ultrawide
+  // displays. The title camera uses cheap silhouettes at city scale.
+  function view(x,y,z){
+    if(!eye)return 0
+    const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z
+    const d=dx*dx+dy*dy+dz*dz
+    if(forward){
+      const dot=dx*forward.x+dy*forward.y+dz*forward.z
+      if(dot< -5&&dot*dot>d*.06)return Infinity
+    }
+    return d
+  }
+  const dynamic=[...bodies,distant,glow,shadows]
+  function update(dt,camera,direction){
+    eye=camera
+    forward=direction
     time+=dt
-    updateTrails(time)
-    roofs.forEach(({x,y,z},i)=>place(fans,i,x,y+1.08,z,time*(1.7+i%5)+i))
-    fleet.forEach((vehicle,i)=>{
-      const {x,z,yaw}=lane(vehicle.road,vehicle.phase+time/vehicle.period)
-      vehicle.x=x
-      vehicle.z=z
-      place(bodies[i%styles.length],Math.floor(i/styles.length),x,.025,z,yaw)
-      place(glow,i,x,.09,z,yaw)
-      contact(i,x,z,yaw,6.1,2.95)
+    air.update(time,view)
+    for(const m of dynamic)m.count=0
+    fans.count=units.count=0
+    roofs.forEach(({x,y,z},i)=>{
+      const d=view(x,y,z)
+      if(d<245**2)place(units,units.count++,x,y,z)
+      if(d<115**2)place(fans,fans.count++,x,y+1.08,z,time*(1.7+i%5)+i)
     })
-    walkers.forEach((person,i)=>{
-      const t=time*person.speed+person.phase
-      const turn=t/20, x=person.x+20*Math.sin(turn), yaw=Math.PI*T.MathUtils.smoothstep(-Math.cos(turn),-.04,.04)
-      const swing=.41*Math.sin(x*4.4)*Math.cos(turn), y=.03+Math.abs(swing)*.085
-      place(people,i,x,y,person.z,yaw)
-      contact(i+fleet.length,x,person.z,0,1.35,.95)
-      for(const s of [-1,1]){
-        const index=i*2+(s+1)/2
-        place(legs,index,x,y+.82,person.z+s*.113,yaw,s*swing)
-        place(arms,index,x,y+1.4,person.z+s*.29,yaw,-s*swing*.83)
+    fans.visible=fans.count>0
+    units.visible=units.count>0
+    vehicles.forEach(car=>{
+      if(car.road){
+        const p=lane(car.road,car.phase+time/car.period)
+        car.x=p.x;car.z=p.z;car.yaw=p.yaw
       }
+      const {x,z,yaw,type}=car
+      const d=view(x,1,z)
+      car.near=d<108**2
+      if(d===Infinity)return
+      if(!car.near){
+        dummy.position.set(x,.025,z)
+        dummy.rotation.set(0,yaw,0)
+        dummy.scale.set(type===4 ? .66:1,type===6?1.5:1,type===4 ? .32:1)
+        dummy.updateMatrix()
+        distant.setMatrixAt(distant.count++,dummy.matrix)
+        dummy.scale.setScalar(1)
+        return
+      }
+      const body=bodies[type]
+      car.slot=body.count++
+      place(body,car.slot,x,.025,z,yaw)
+      if(car.road){
+        glow.setColorAt(glow.count,lights[type])
+        place(glow,glow.count++,x,.09,z,yaw)
+      }
+      contact(x,0,z,yaw,type===4?3.7:6.1,type===4?1.2:2.95)
     })
-    shadows.instanceMatrix.needsUpdate=true
+    crowd(time,view,contact)
+    updateTrails(time)
+    for(const m of dynamic){
+      m.visible=m.count>0
+      if(m.visible)m.instanceMatrix.needsUpdate=true
+    }
+    if(glow.instanceColor)glow.instanceColor.needsUpdate=true
   }
   update(0)
+  const groups=walkers.filter(p=>p.pose==='chat'||p.pose==='watch')
+  const bikes=fleet.filter(v=>v.type===4)
   function trafficSound(eye,yaw){
-    let intensity=0,pan=0
-    const rightX=Math.cos(yaw),rightZ=-Math.sin(yaw)
-    for(const car of fleet){
-      const dx=car.x-eye.x,dz=car.z-eye.z
-      const distance=Math.hypot(dx,dz,eye.y-1)
-      const level=1/(1+(distance/11)**2)
-      intensity+=level
-      pan+=level*(dx*rightX+dz*rightZ)/Math.max(4,distance)
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    function proximity(sources,range){
+      let intensity=0,pan=0
+      for(const source of sources){
+        const dx=source.x-eye.x,dz=source.z-eye.z,dy=(source.y??0)+1-eye.y
+        const d=dx*dx+dy*dy+dz*dz
+        if(d>range*range*25)continue
+        const level=Math.max(0,1/(1+d/(range*range))-.039)
+        intensity+=level
+        pan+=level*(dx*c-dz*s)/Math.max(4,Math.sqrt(d))
+      }
+      return [Math.min(1,intensity),pan/Math.max(.01,intensity)]
     }
-    return [Math.min(1,intensity),T.MathUtils.clamp(pan/Math.max(.01,intensity),-1,1)]
+    return [...proximity(fleet,11),...proximity(bikes,9),...proximity(air.drones,18),
+      ...proximity(groups,6),eye.y]
   }
-  return {update,fleet,roofs,trafficSound}
+  return {update,fleet,parked,walkers,roofs,trafficSound}
 }

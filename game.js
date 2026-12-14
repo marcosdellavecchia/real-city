@@ -39,14 +39,38 @@ function cast(p,d,len){
  return ray.intersectObjects(nearby,false)[0]?.distance??Infinity
 }
 installBeacons(city.scene,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
-const life=installCityLife(city.scene,solids)
 const landmarks=new T.Group()
 landmarks.visible=false
 city.scene.add(landmarks)
-const districts=installDistricts(landmarks,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
+const districtSolids=[]
+const districts=installDistricts(landmarks,districtSolids,(x,z)=>300-cast(new V(x,300,z),down,310))
 const mintScreen=installMintScreen(landmarks,districts.sites)
+const life=installCityLife(city.scene,solids,districts.sites)
+solids.push(...districtSolids)
 installSigns(landmarks,solids,districts.sites)
-const guide=exploration(districts.sites,document.querySelector('#district'))
+const districtPanel=document.querySelector('#district')
+const guide=exploration(districts.sites,districtPanel,showDiscovery)
+function showDiscovery(site,count,total){
+ const complete=count===total
+ const card=document.querySelector('#discovery').content.firstElementChild.cloneNode(true)
+ card.style.setProperty('--accent',complete?'#ffda82':'#'+site.accent.toString(16).padStart(6,'0'))
+ if(complete){
+   card.classList.add('complete')
+   card.querySelector('small').textContent='All rooftops discovered'
+ }
+ card.querySelector('strong').textContent=site.place
+ card.querySelector('.count').textContent=count+' / '+total
+ const track=card.querySelector('.track')
+ for(let i=1;i<=total;i++){
+   const segment=document.createElement('span')
+   if(i<=count)segment.className=i===count?'earned':'found'
+   track.append(segment)
+ }
+ document.querySelector('.discovery')?.remove()
+ districtPanel.before(card)
+ card.onanimationend=e=>{if(e.target===card)card.remove()}
+ mix?.discover(complete)
+}
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
 pos.y-=cast(pos,down,310)
 installCrossings(landmarks,solids)
@@ -265,11 +289,17 @@ function travelStatus(){
  if(zip.nearby(pos))return 'X  /  RIDE ZIPLINE'
  return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY'
 }
+const viewer=new V(),forward=new V()
+function updateLife(dt,pose){
+ viewer.fromArray(pose.position)
+ forward.fromArray(pose.target).sub(viewer).normalize()
+ life.update(dt,viewer,forward)
+}
 function frame(elapsed){
- if(!arrival||menu.hidden)life.update(Math.min(elapsed,.1))
  if(!arrival){
    const pose=title.advance(Math.min(elapsed,.1))
    if(pose)city.setCameraPose(pose)
+   updateLife(Math.min(elapsed,.1),pose??city.getCameraPose())
    return
  }
  if(!menu.hidden)return
@@ -278,6 +308,7 @@ function frame(elapsed){
    flight=Math.min(duration,flight+Math.min(elapsed,.1))
    const progress=flight/duration
    const pose=arrival(progress)
+   updateLife(Math.min(elapsed,.1),pose)
    if(updateTrails){
      updateTrails(progress)
      if(previous<.22&&progress>=.22)city.pulse()
@@ -325,7 +356,9 @@ function frame(elapsed){
  hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()
  fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
  runner.update(dt,pos,vel,yaw,pitch+transition.pitch,climbing,boost>0,handClearance,transition.crouch,zip.active)
- city.setCameraPose(playerPose())
+ const pose=playerPose()
+ updateLife(dt,pose)
+ city.setCameraPose(pose)
  updateSound()
 }
 city.start()

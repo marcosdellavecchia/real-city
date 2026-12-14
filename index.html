@@ -41,7 +41,39 @@ body:has(main:not([hidden])) :is(output,i,#audio,#district),body.arriving :is(ou
 #district{position:absolute;top:5%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;
   text-align:center;text-transform:uppercase;line-height:1.7;font-size:12px;color:#e7f3ff;background:#06122bdd;
   border-bottom:2px solid #649fff;padding:10px 16px;pointer-events:none}
-#district:empty{display:none}
+#district:empty,.discovery+#district{display:none}
+.discovery{position:absolute;top:6%;left:50%;pointer-events:none;box-sizing:border-box;
+  width:min(358px,92vw);padding:15px 19px;display:grid;grid-template-columns:44px 1fr auto;
+  align-items:center;gap:6px 14px;border:1px solid #8cbcff47;border-radius:6px;
+  background:linear-gradient(110deg,#0c2857f7,#061029f5 65%);box-shadow:0 8px 28px #0005;
+  animation:discoveryNotice 3.1s both}
+.discovery.complete{animation-duration:4s}
+.discovery svg{grid-row:1/4;width:100%;color:var(--accent);filter:drop-shadow(0 0 6px currentColor)}
+.discovery .check{stroke-dasharray:1;animation:drawCheck .35s .16s both}
+.discovery small{grid-column:2/4;color:var(--accent);font:700 clamp(9px,2.7vw,11px)/1.2 monospace;
+  text-transform:uppercase;letter-spacing:.15em}
+.discovery strong{grid-column:2/4;font:700 clamp(17px,4.9vw,22px)/1.15 system-ui,sans-serif;letter-spacing:-.02em}
+.discovery .count{font:700 11px monospace;color:#dbeaff;letter-spacing:.04em;white-space:nowrap}
+.discovery .track{display:flex;gap:4px}
+.track span{flex:1;height:4px;background:#394c6d;border-radius:1px}
+.track .found{background:#86baff}
+.track .earned{background:var(--accent);box-shadow:0 0 9px var(--accent);transform-origin:left;
+  animation:earnSegment .44s .21s both}
+.complete .found{animation:goldTrack .38s .59s both}
+@keyframes discoveryNotice{
+  0%{opacity:0;transform:translate(-50%,-12px) scale(.96)}
+  8%,88%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-7px)}}
+@keyframes drawCheck{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes earnSegment{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes goldTrack{to{background:var(--accent)}}
+body:has(main:not([hidden])) :is(.discovery,.discovery *){animation-play-state:paused;visibility:hidden}
+@media(prefers-reduced-motion:reduce){
+  .discovery{transform:translateX(-50%);animation-name:quietNotice}
+  .discovery .check,.track .earned,.complete .found{animation:none}
+  .complete .found{background:var(--accent)}
+}
+@keyframes quietNotice{0%,94%{opacity:1}100%{opacity:0}}
 #visor{--cover:0;position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;
   background:rgb(5 16 40 / var(--cover))}
 #visor::before,#visor::after{content:"";position:absolute;inset:0 0 50%;background:linear-gradient(#020717 60%,#0c2f74 97%,#6edcff);
@@ -89,6 +121,16 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
 <body class="arriving"><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<template id="discovery">
+  <div class="discovery" role="status">
+    <svg viewBox="0 0 48 52" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M24 2 45 14V38L24 50 3 38V14Z" fill="currentColor" fill-opacity=".1"/>
+      <path class="check" d="m14 26 7 7 14-15" pathLength="1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <small>Rooftop discovered</small><strong></strong>
+    <span class="track" aria-hidden="true"></span><span class="count"></span>
+  </div>
+</template>
 <main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME PAUSED</b>
 <button disabled>LOADING CITY…</button>
 <details open>

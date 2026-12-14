@@ -49,9 +49,11 @@ export async function loadCity(onFrame) {
   city.setCameraPose(route.standardCamera)
   const sky=installSky(city.scene)
   const neonPhase={value:0}
-  const streetLighting = installStreetLighting(city.scene,neonPhase)
+  const officeClock={value:0}
+  const streetLighting = installStreetLighting(city.scene,neonPhase,officeClock)
   city.advanceAtmosphere = dt => {
     neonPhase.value=(neonPhase.value+dt/6)%1
+    officeClock.value=(officeClock.value+dt/43)%1
     sky?.advance(dt)
   }
   city.setFlightProgress = progress => {
