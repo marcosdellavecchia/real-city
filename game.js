@@ -1,3 +1,4 @@
+import {createImpact} from './impact.js'
 import {installRoadside} from './roadside.js'
 import {installCrashEffects} from './effects.js'
 import {createDriving} from './driving.js'
@@ -89,10 +90,12 @@ function handClearance(wrist){
 }
 const spawn=pos.clone(),keys=new Set(),held=k=>+keys.has(k)
 let yaw=Math.PI+.09,pitch=.18,jumps=0,dash=0,boost=0,climbing=false
+const impact=createImpact(city.scene,document.querySelector('#rush'))
 const respawn=createRespawn()
 const visor=document.querySelector('#visor')
 function requestRespawn(){
  if(respawn.start(!!reducedMotion?.matches)){
+   impact.reset()
    zip.release()
    ride.release()
    mix?.recall()
@@ -135,6 +138,7 @@ const driving=createDriving(life.vehicles,solids,(hit,closing)=>{
 // E acts on the same vehicle the HUD offered on the last rendered frame.
 let pickup=null
 function enterVehicle(){
+ impact.reset()
  driving.enter(pickup,pos)
  pickup=null
  vel.setScalar(0)
@@ -172,9 +176,9 @@ const eye=new V(), target=new V(), rotation=new T.Euler(0,0,0,'YXZ')
 let fov=78
 function playerPose(){
  eye.copy(pos).y+=1.65+(reducedMotion?.matches?0:runner.motion.eyeY)
- rotation.set(pitch+respawn.state.pitch,yaw,0,'YXZ')
+ rotation.set(T.MathUtils.clamp(pitch+respawn.state.pitch+impact.motion.pitch,-1.54,1.54),yaw,0,'YXZ')
  target.set(0,0,-1).applyEuler(rotation).add(eye)
- return {position:eye.toArray(),target:target.toArray(),fov}
+ return {position:eye.toArray(),target:target.toArray(),fov:fov+impact.motion.fov}
 }
 const title=titleCamera(city.getCameraPose())
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -283,6 +287,10 @@ function constrainEdge(axis){
  pos[axis]=Math.sign(pos[axis])*cityLimit
  if(vel[axis]*pos[axis]>0)vel[axis]=0
 }
+function samePavement(x,z){
+ const y=pos.y+.6
+ return Math.abs(Math.max(0,y-cast(origin.set(x,y,z),down,1.2))-pos.y)<.055
+}
 function step(dt){
  dash-=dt;boost-=dt
  const right=(held('KeyD')||held('ArrowRight'))-(held('KeyA')||held('ArrowLeft'))
@@ -308,8 +316,12 @@ function step(dt){
  else ride.release()
  pos.y+=vel.y*dt
  if(pos.y<=ground&&vel.y<=0){
-   if(vel.y < -5)mix?.land(-vel.y)
+   const speed=-vel.y
    pos.y=ground;vel.y=0;jumps=0
+   if(speed>5){
+     const weight=impact.strike(pos,speed,!ride.active&&ground<=.56?samePavement:null)
+     mix?.land(speed,weight)
+   }
  }
  // Let the remaining cars pass underneath until the player lands on the track.
  if(pos.x===cityLimit)ride.release()
@@ -406,7 +418,9 @@ function frame(elapsed){
    hud.textContent=driving.status()
  }else{
    fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
-   runner.update(dt,pos,vel,yaw,pitch+transition.pitch,climbing,boost>0,handClearance,transition.crouch,zip.active)
+   impact.update(dt,transition.active||zip.active?0:-vel.y,reducedMotion?.matches)
+   runner.update(dt,pos,vel,yaw,pitch+transition.pitch+impact.motion.pitch,climbing,boost>0,
+     handClearance,Math.max(transition.crouch,impact.motion.crouch),zip.active)
    pose=playerPose()
  }
  if(!transition.active)guide.update(dt,pos,yaw)

@@ -74,6 +74,9 @@ body:has(main:not([hidden])) :is(.discovery,.discovery *){animation-play-state:p
   .complete .found{background:var(--accent)}
 }
 @keyframes quietNotice{0%,94%{opacity:1}100%{opacity:0}}
+#rush{position:fixed;inset:0;pointer-events:none;backdrop-filter:blur(4px);
+  background:rgba(69,128,255,.095);mask-image:radial-gradient(ellipse,transparent 33%,black 83%)}
+body:has(main:not([hidden])) #rush{display:none}
 #visor{--cover:0;position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;
   background:rgb(5 16 40 / var(--cover))}
 #visor::before,#visor::after{content:"";position:absolute;inset:0 0 50%;background:linear-gradient(#020717 60%,#0c2f74 97%,#6edcff);
@@ -130,7 +133,7 @@ body.driving:not(:has(main:not([hidden]))) #driveTips{
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
-<body class="arriving"><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
 <div id="driveTips">
   <span><kbd>W S</kbd> Drive / reverse</span><span><kbd>A D</kbd> Steer</span>
   <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>

@@ -267,10 +267,19 @@ export function createMix(ctx) {
       noise(effects,t,1600,.45,.28,.055)
       tone(effects,t,'triangle',340,.4,.18,49)
     },
-    land(speed){
+    land(speed,weight=0){
       const t=ctx.currentTime, intensity=Math.min(speed/30,1)
       tone(effects,t,'sine',130,.28,.32*intensity,42)
       noise(effects,t,630,.22,.32*intensity)
+      if(weight>0){
+        tone(effects,t,'sine',93,.72,.74*weight,31,.004)
+        noise(effects,t,2350,.105,.49*weight)
+        noise(effects,t+.025,165,.74,.69*weight,.018)
+        for(let i=0;i<8;i++){
+          noise(effects,t+.08+i*.045+Math.random()*.04,850+Math.random()*2300,
+            .09,.18*weight*(1-i/9))
+        }
+      }
     },
     traffic(level,pan,bikes=0,bikePan=0,drones=0,dronePan=0,crowd=0,crowdPan=0,height=0){
       const now=ctx.currentTime
