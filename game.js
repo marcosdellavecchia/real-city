@@ -11,7 +11,8 @@ const menu=document.querySelector('main'),button=document.querySelector('button'
 import {installCityLife} from './city-life.js'
 import {installBeacons} from './beacons.js'
 import {createMix} from './sound.js'
-import {arrivalPath,titleCamera} from './arrival.js'
+import {installTrails} from './launch.js'
+import {arrivalPath,titleCamera,touchdown,compression} from './arrival.js'
 import {loadCity} from './city.js'
 
 // Use a separate collision mesh so BVH indexing never changes the rendered city.
@@ -122,7 +123,7 @@ function playerPose(){
 }
 const title=titleCamera(city.getCameraPose())
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
-let arrival=null
+let arrival=null,updateTrails=null
 document.onmouseleave=()=>title.point(0,0)
 const duration=2.8
 let flight=0
@@ -130,16 +131,27 @@ button.disabled=false
 button.textContent='START GAME  ↗'
 button.onclick=async()=>{
  landmarks.visible=true
- arrival??=arrivalPath(city.getCameraPose(),playerPose())
+ const firstLaunch=!arrival
+ if(firstLaunch){
+   const cinematic=!reducedMotion?.matches
+   arrival=arrivalPath(city.getCameraPose(),playerPose(),cinematic)
+   if(cinematic){
+     updateTrails=installTrails(city.scene)
+     cueTrain()
+   }
+ }
  menu.hidden=true
  city.params.train.animate=true
  document.body.classList.add("started")
- try{startAudio()}catch(error){console.warn(error)}
+ try{
+   startAudio()
+   if(firstLaunch&&updateTrails)mix?.launch()
+ }catch(error){console.warn(error)}
  try{await city.canvas.requestPointerLock()}catch{}
 }
-function enterRoof(){
- document.body.classList.remove("arriving")
- // Time the first crossing from entry, independent of time spent on the menu.
+// Cue the train once, while it is still distant, so it crosses the gap
+// just as control passes to the player. Resuming never restarts the shot.
+function cueTrain(){
  if(cars){
    const settings=city.params.train
    cars.getMatrixAt(0,carMatrix)
@@ -260,10 +272,26 @@ function frame(elapsed){
  }
  if(!menu.hidden)return
  if(flight<duration){
+   const previous=flight/duration
    flight=Math.min(duration,flight+Math.min(elapsed,.1))
-   city.setFlightProgress(flight/duration)
-   city.setCameraPose(arrival(flight/duration))
-   if(flight===duration)enterRoof()
+   const progress=flight/duration
+   const pose=arrival(progress)
+   if(updateTrails){
+     updateTrails(progress)
+     if(previous<.22&&progress>=.22)city.pulse()
+     if(previous<touchdown&&progress>=touchdown)mix?.land(22)
+     if(progress>=touchdown){
+       const tilt=Math.asin(pose.target[1]-pose.position[1])
+       runner.update(Math.min(.075,elapsed),pos,vel,yaw,tilt,false,false,handClearance,compression(progress))
+     }
+   }
+   city.setFlightProgress(progress)
+   city.setCameraPose(pose)
+   if(flight===duration){
+     if(!updateTrails)cueTrain()
+     updateTrails=null
+     document.body.classList.remove('arriving')
+   }
    return
  }
  const dt=Math.min(.075,elapsed)
@@ -288,7 +316,7 @@ function frame(elapsed){
  }
  updateGrip(pos,yaw,zip.engagement)
  districts.update(dt)
- if(!reducedMotion?.matches)city.advanceNeon(dt)
+ if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
  if(!transition.active)guide.update(dt,pos,yaw)
  const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)
  hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()

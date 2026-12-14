@@ -1,3 +1,4 @@
+import {installSky} from './sky.js'
 import {createFlightLighting} from './arrival.js'
 import {fixedLights,installStreetLighting} from './street-lighting.js'
 import engine from './landing/real-city-option-1-x.js?v=21'
@@ -46,13 +47,18 @@ export async function loadCity(onFrame) {
   window.addEventListener('resize', () => city.resize(innerWidth, innerHeight))
   city.resize(innerWidth, innerHeight)
   city.setCameraPose(route.standardCamera)
+  const sky=installSky(city.scene)
   const neonPhase={value:0}
   const streetLighting = installStreetLighting(city.scene,neonPhase)
-  city.advanceNeon = dt => { neonPhase.value=(neonPhase.value+dt/6)%1 }
+  city.advanceAtmosphere = dt => {
+    neonPhase.value=(neonPhase.value+dt/6)%1
+    sky?.advance(dt)
+  }
   city.setFlightProgress = progress => {
     const palette=lighting.setProgress(progress)
     if(palette)city.set(palette)
     streetLighting(progress)
+    sky?.setProgress(progress)
   }
   return city
 }

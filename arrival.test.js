@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {HemisphereLight,PerspectiveCamera,Vector4} from 'three'
-import {arrivalPath,createFlightLighting,titleCamera} from './arrival.js'
+import {HemisphereLight,PerspectiveCamera,Scene,Vector4} from 'three'
+import {installTrails} from './launch.js'
+import {arrivalPath,compression,touchdown,createFlightLighting,titleCamera} from './arrival.js'
 import {mergeColorState} from './landing/color-state.js'
 
 const json=name=>JSON.parse(readFileSync(new URL('./landing/'+name+'.json',import.meta.url)))
@@ -69,4 +70,29 @@ test('the title palette eases into neutral surfaces with blue accents only durin
   assert.equal(restored.facadeColor,params.facadeColor)
   assert.equal(restored.grade,params.grade)
   assert.equal(restored.grain,params.grain)
+})
+
+test('the dive banks, accelerates and settles at the original spawn',()=>{
+  const dive=arrivalPath(wide,roof)
+  const simple=arrivalPath(wide,roof,false)
+  assert.ok(dive(.34).roll<simple(.34).roll-4)
+  assert.ok(dive(.58).roll>simple(.58).roll)
+  assert.ok(dive(.68).fov>roof.fov && simple(.68).fov<=roof.fov)
+  assert.deepEqual(dive(touchdown).position,roof.position)
+  assert.ok(dive(.912).position[1]<roof.position[1])
+  assert.equal(compression(1),0)
+  assert.deepEqual(dive(1),simple(1))
+})
+
+test('trails only appear at speed and are removed on arrival',()=>{
+  const scene=new Scene()
+  const advance=installTrails(scene)
+  const [mesh]=scene.children
+  assert.equal(mesh.visible,false)
+  advance(.42)
+  assert.equal(mesh.visible,true)
+  advance(touchdown)
+  assert.equal(mesh.visible,false)
+  advance(1)
+  assert.equal(scene.children.length,0)
 })

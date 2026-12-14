@@ -174,6 +174,14 @@ export function createMix(ctx) {
       noise(effects,t,980,.32,.16,.025)
       tone(effects,t,'sine',second?330:165,.27,.085,second?660:330)
     },
+    launch(){
+      const t=ctx.currentTime
+      // A short charge, rising wind, then a low Doppler sweep.
+      tone(effects,t,'sine',98,.54,.15,392,.25)
+      noise(effects,t+.16,880,1.72,.27,.85)
+      noise(effects,t+.36,4100,1.56,.095,.66)
+      tone(effects,t+.42,'triangle',162,1.49,.16,38,.49)
+    },
     recall(){
       const t=ctx.currentTime
       noise(effects,t,2100,.29,.14,.065)
