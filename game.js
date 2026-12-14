@@ -1,5 +1,5 @@
 import {createRespawn} from './respawn.js'
-import {installDistricts,installSigns,exploration} from './districts.js'
+import {installDistricts,installMintScreen,installSigns,exploration} from './districts.js'
 import {createRunner} from './runner.js'
 import {createZip,installCrossings,installGrip} from './traversal.js'
 import {installRailway,createRailRide} from './railway.js'
@@ -44,6 +44,7 @@ const landmarks=new T.Group()
 landmarks.visible=false
 city.scene.add(landmarks)
 const districts=installDistricts(landmarks,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
+const mintScreen=installMintScreen(landmarks,districts.sites)
 installSigns(landmarks,solids,districts.sites)
 const guide=exploration(districts.sites,document.querySelector('#district'))
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
@@ -161,6 +162,7 @@ function cueTrain(){
 function pause(){
  if(!menu.hidden)return
  city.params.train.animate=false
+ mintScreen.pause()
  clearInterval(timer)
  audio?.suspend().catch(console.warn)
  keys.clear();menu.hidden=false;button.textContent='RESUME  ↗'
@@ -316,6 +318,7 @@ function frame(elapsed){
  }
  updateGrip(pos,yaw,zip.engagement)
  districts.update(dt)
+ mintScreen.update(pos)
  if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
  if(!transition.active)guide.update(dt,pos,yaw)
  const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)

@@ -48,6 +48,8 @@ function fundingClock({box,block,add,animate,glow}){
   }),(mesh,t)=>mesh.position.y=4+Math.sin(.85*t)*2.8)
 }
 
+// Portrait terminal on the far side of the western coin stack.
+const terminal={x:-3.25,y:1.68,z:1.72}
 function mint({box,block,disc,animate,glow}){
   for(const x of [-3.25,3.25]){
     block(x,.65,0,3,1.3,3,navy)
@@ -59,6 +61,22 @@ function mint({box,block,disc,animate,glow}){
     block(x,2.46,0,2,2.32,2,metal)
     box(x,.7,0,3.05,.12,3.05,glow)
   }
+  const {x,y,z}=terminal
+  block(x,y,z-.18,2.06,2.5,.36,navy)
+  for(const side of [-1,1]){
+    box(x+side*.95,y,z+.01,.035,2.32,.02,blue)
+    box(x,y+side*1.16,z+.01,1.94,.035,.02,blue)
+  }
+  const key=[
+    ' ###       ',
+    '#   #      ',
+    '#   #######',
+    '#   #  #  #',
+    ' ###      #'
+  ]
+  key.forEach((row,j)=>[...row].forEach((pixel,i)=>{
+    if(pixel==='#')box(x+(i-5)*.095,y+(2-j)*.095,z+.01,.096,.096,.02,glow)
+  }))
   animate(model((box,disc,add)=>{
     add(new T.CylinderGeometry(2.55,2.55,.38,64).rotateX(Math.PI/2),0,0,0,navy)
     for(const face of [-1,1]){
@@ -310,4 +328,46 @@ export function exploration(sites,panel){
     if(panel.textContent!==text)panel.textContent=text
   }
   return {update,toggle,visited}
+}
+
+// Keep the key visible until the browser has a decoded frame. The clip
+// only loads when someone comes around the back of the Mint.
+export function installMintScreen(scene,sites,createVideo=()=>document.createElement('video')){
+  const mint=sites.find(site=>site.id==='crypto')
+  const group=scene.getObjectByName(mint.place)
+  const {x,y,z}=terminal
+  const center=group.position.clone().add(new T.Vector3(x,y,z+.035))
+  let video,screen,active=false
+  function load(){
+    video=createVideo()
+    video.muted=true
+    video.playsInline=true
+    video.loop=true
+    const texture=new T.VideoTexture(video)
+    texture.colorSpace=T.SRGBColorSpace
+    screen=new T.Mesh(new T.PlaneGeometry(1.76,2.2),new T.MeshBasicMaterial({map:texture,toneMapped:false}))
+    screen.position.set(x,y,z+.035)
+    screen.visible=false
+    group.add(screen)
+    video.onplaying=()=>{screen.visible=active}
+    video.onerror=()=>{screen.visible=false}
+    video.src='./assets/mint-key.mp4'
+  }
+  function pause(){
+    if(!active)return
+    active=false
+    video.pause()
+  }
+  function update(pos){
+    if(pos.z<center.z || pos.distanceToSquared(center)>(active?144:100)){
+      pause()
+      if(screen)screen.visible=false
+      return
+    }
+    if(active)return
+    if(!video)load()
+    active=true
+    video.play().catch(()=>{}) // Autoplay blocked: keep the key.
+  }
+  return {update,pause}
 }
