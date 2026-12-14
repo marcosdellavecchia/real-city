@@ -51,6 +51,7 @@ export async function loadCity(onFrame) {
   const neonPhase={value:0}
   const officeClock={value:0}
   const streetLighting = installStreetLighting(city.scene,neonPhase,officeClock)
+  city.extinguish=streetLighting.extinguish
   city.advanceAtmosphere = dt => {
     neonPhase.value=(neonPhase.value+dt/6)%1
     officeClock.value=(officeClock.value+dt/43)%1

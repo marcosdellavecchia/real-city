@@ -59,9 +59,9 @@ test('roof units are climbable and moving props stay outside the collision list'
 
 test('neon trails stay attached to both rear lights and fade through turns',()=>{
   const scene=new T.Scene()
-  const {fleet,update}=installCityLife(scene,[])
+  const {fleet,update,vehicles}=installCityLife(scene,[])
   const {position,color}=scene.getObjectByName('Traffic light trails').geometry.attributes
-  const stride=position.count/fleet.length
+  const stride=position.count/vehicles.length
   const matrix=new T.Matrix4()
   for(const dt of [0,.01,12,13,2,28,1]){
     update(dt)

@@ -6,7 +6,8 @@ const sourcePath=file=>resolve(landing,file)
 const sources = [
   'option-1-x-background.js', 'gpu-test.js',
   'landing-colorways.js', 'color-state.js', 'intro-raster-shader.js',
-  'intro-render-state.js', 'city-batching.js', 'city-light-rig.js',
+  // city-batching.js is game-specific and tracks breakable vertex ranges.
+  'intro-render-state.js', 'city-light-rig.js',
   'billboard-layout.js', 'billboard-tokens.js', 'billboard-video.js',
   'landing-look-fast.json', 'landing-midnight.json', 'camera-route.json'
 ]

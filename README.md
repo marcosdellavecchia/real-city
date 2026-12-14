@@ -8,7 +8,7 @@ Run `npm ci`, `npm test`, and `npm run build` with Node 22. Publish the contents
 
 ## Controls
 
-Move with WASD or the arrow keys and aim with the mouse. If mouse capture is unavailable, drag to look. Shift sprints. Press Space twice for a double jump, or keep moving into a wall with Space held to scale it. E dashes in the direction you face, including midair. Escape pauses and R returns to the starting rooftop. At the city boundary you can move along the edge or turn back. Respawn is manual.
+Move with WASD or the arrow keys and aim with the mouse. If mouse capture is unavailable, drag to look. Shift sprints. Press Space twice for a double jump, or keep moving into a wall with Space held to scale it. Away from vehicles, E dashes in the direction you face, including midair. Escape pauses and R returns to the starting rooftop. At the city boundary you can move along the edge or turn back. Respawn is manual.
 
 Follow the numbered street signs through Perps, Crypto, Liquidity, RWA and Oracles. Each rooftop illustrates a market concept, from the funding clock above the candlestick chart to the miniature real estate portfolio at Token Towers. All market visuals are decorative and use no live prices.
 
@@ -18,7 +18,9 @@ The GLB is a standalone copy of the landing asset. The renderer, Midnight settin
 
 Audio starts on entry and pauses with the game. Press M during play to cycle through music and effects, effects only, and muted. The original 120 BPM electronic score “Night Transit” and movement sounds use Web Audio, with no streamed audio. The elevated train crosses the starting view shortly after entry. Its sound follows the nearest car. You can land on the elevated track and run along it. Walk across the seven blue-edged glass skybridges or press X at a glowing circular station to ride a powered zipline in either direction. Press Space to release early. The station straight ahead of spawn takes you to the Skyrail platform. Wait for the boarding prompt and step onto a passing roof, or land on a train from above. Walk around on the car and press Space to jump off. If you ride to the city edge, the train passes under you and you land on the walkway. The train sides remain non-blocking.
 
-Two avenues carry ambient traffic with directional motor and tire sounds. Cars and pedestrians are non-blocking scenery. Rooftop ventilation units are solid, so you can climb onto them and jump from the fan grilles. Run `node --test *.test.js` in this directory to check the game logic.
+Press E near a moving or parked vehicle to drive it. A sports car is parked on the avenue below the starting rooftop. W accelerates, S brakes and then reverses, and A/D steer. The arrow keys also work. Hold Shift to boost, Space to handbrake, or C to look behind. Move the mouse to orbit the chase camera. Press E again to stop and step out on a clear side. R returns you to the rooftop.
+
+Cars can cross low steps, sidewalks and plazas. Streetlights and railings fall on impact and stay down until the city reloads. Buildings and the outer boundary remain solid. Vehicle impacts transfer momentum according to weight, speed and contact angle. A sideways hit can spin a car into nearby traffic. Skid marks fade after a few seconds. Traffic uses five routes. Parked vehicles are solid, and moving traffic yields to the vehicle you drive. On foot you can pass through moving traffic and pedestrians. Rooftop ventilation units are solid, so you can climb onto them and jump from the fan grilles. Run `node --test *.test.js` in this directory to check the game logic.
 
 ## Link previews
 

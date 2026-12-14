@@ -214,7 +214,7 @@ export function installSigns(scene,solids,sites){
   const poles=solids.filter(m=>m.name.startsWith('LightsDoubleSided')).map(m=>{
     const center=m.bounds.getCenter(new T.Vector3())
     const size=m.bounds.getSize(new T.Vector3())
-    return {center,side:size.z>size.x,site:closest(center,sites)}
+    return {pole:m,center,side:size.z>size.x,site:closest(center,sites)}
   })
   const dummy=new T.Object3D()
   sites.forEach((site,index)=>{
@@ -248,7 +248,8 @@ export function installSigns(scene,solids,sites){
     const signs=new T.InstancedMesh(new T.PlaneGeometry(1.44,2.16),
       new T.MeshBasicMaterial({map}),local.length*2)
     signs.name=site.name+' street signs'
-    local.forEach(({center,side},i)=>{
+    local.forEach(({pole,center,side},i)=>{
+      pole.streetSigns={mesh:signs,start:2*i}
       for(const face of [-1,1]){
         dummy.position.set(center.x+(side ? .15*face : 0),4.25,center.z+(side?0:.15*face))
         dummy.rotation.y=side?face*Math.PI/2:face===1?0:Math.PI

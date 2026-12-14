@@ -150,12 +150,24 @@ export function installTrails(scene,fleet,lane){
   ribbons.frustumCulled=false
   ribbons.name='Traffic light trails'
   scene.add(ribbons)
+  // The driven car leaves ribbons along its actual path, including slides.
+  // Keep a short history for just that vehicle, independent of frame rate.
+  const history=[]
+  let driver
   return time=>{
+    const current=fleet.find(v=>v.driven)
+    if(driver!==current)history.length=0
+    driver=current
+    if(driver){
+      const {x,z,yaw,y=0}=driver
+      history.push({x,z,yaw,y,time})
+      while(history.length>2&&history[1].time<time-duration)history.shift()
+    }
     let changed=false
     let vertex=0
     for(const car of fleet){
       const {road,phase,period,type}=car
-      if(!car.near){
+      if(!car.near||(!car.driven&&(!car.road||car.claimed||car.waiting))){
         if(car.trail){
           positions.array.fill(0,vertex*3,(vertex+(segments+1)*4)*3)
           changed=true
@@ -166,21 +178,35 @@ export function installTrails(scene,fleet,lane){
       }
       changed=car.trail=true
       const [back,height,width]=type===4?[-1.42,.78,.14]:[rearX,rearY,rearZ]
+      let cursor=history.length-1
       for(let j=0;j<=segments;j++){
         const f=j/segments
-        const {x,z,yaw}=lane(road,phase+(time-duration*f)/period)
+        let x,z,yaw,y=0
+        if(car.driven){
+          const t=time-f*.19
+          while(cursor>0&&history[cursor-1].time>=t)cursor--
+          const b=history[cursor],a=history[cursor-1]??b
+          const k=b.time===a.time?1:(t-a.time)/(b.time-a.time)
+          y=a.y+(b.y-a.y)*k
+          x=a.x+(b.x-a.x)*k
+          z=a.z+(b.z-a.z)*k
+          yaw=a.yaw+(b.yaw-a.yaw)*k
+        }else{
+          const point=lane(road,phase+(time-car.delay-duration*f)/period)
+          x=point.x;z=point.z;yaw=point.yaw
+        }
         const c=Math.cos(yaw),s=Math.sin(yaw)
         for(let side=-1;side<=1;side+=2){
           // A bevel across the ribbon keeps it visible from rooftops and streets.
           const r=.078*(1-.8*f)
           for(let edge=-1;edge<=1;edge+=2){
             const lateral=side*(width+edge*r)
-            positions.setXYZ(vertex++,x+c*back+s*lateral,height+.025+edge*r,z-s*back+c*lateral)
+            positions.setXYZ(vertex++,x+c*back+s*lateral,y+height+.025+edge*r,z-s*back+c*lateral)
           }
         }
       }
     }
-    ribbons.visible=fleet.some(car=>car.near)
+    ribbons.visible=fleet.some(car=>car.trail)
     if(changed)positions.needsUpdate=true
   }
 }

@@ -41,10 +41,15 @@ export function batchStaticMeshes(root,{BufferGeometry,BufferAttribute,Mesh,Vect
     for(const {geometry} of meshes){vertices+=geometry.attributes.position.count;indices+=geometry.index?.count??geometry.attributes.position.count;}
     const data=Object.fromEntries(names.map(name=>[name,new Float32Array(vertices*first.geometry.attributes[name].itemSize)]));
     const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
+    // Retain just the vertex ranges of movable roadside props. They can
+    // fall independently without splitting the street into hundreds of draws.
+    const roadside=[];
     const positions=data.position;
     let vertexOffset=0,indexOffset=0;
     for(const mesh of meshes){
       const geometry=mesh.geometry,count=geometry.attributes.position.count;
+      if(/^(LightsDoubleSided|StreetLights|Railing)/.test(mesh.name))
+        roadside.push({name:mesh.name,start:vertexOffset,count});
       for(const name of names)copyAttribute(geometry.attributes[name],data[name],vertexOffset,count);
       const e=matrix.multiplyMatrices(toRoot,mesh.matrixWorld).elements;
       for(let i=vertexOffset*3,end=(vertexOffset+count)*3;i<end;i+=3){
@@ -65,6 +70,7 @@ export function batchStaticMeshes(root,{BufferGeometry,BufferAttribute,Mesh,Vect
     const merged=new Mesh(geometry,first.material);
     merged.name=`Batch · ${first.userData.cat}`;
     merged.userData.cat=first.userData.cat;
+    if(roadside.length)merged.userData.roadside=roadside;
     merged.castShadow=first.castShadow;merged.receiveShadow=first.receiveShadow;
     merged.matrixAutoUpdate=false;
     root.add(merged);

@@ -100,10 +100,10 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
 .binding svg{color:#aed2ff}
 .action{text-align:left}
 .action small{display:block;color:#abc5e9;font-size:11px;margin-top:2px}
-@media(max-width:1380px){
+@media(max-width:1510px){
   .controls{flex-wrap:wrap;row-gap:14px}
   .cluster:last-child{flex-basis:100%;border:0;gap:28px}
-  details{width:760px}
+  details{width:min(840px,96vw)}
 }
 @media(max-width:760px),(max-height:540px){
   details{width:fit-content;margin:12px 0}
@@ -117,10 +117,25 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
   main:has(details[open]) h1{display:none}
   main:has(details[open]) button{margin-top:auto}
 }
+#driveTips{display:none}
+body.driving i{display:none}
+body.driving:not(:has(main:not([hidden]))) #driveTips{
+  display:flex;position:absolute;bottom:5%;left:50%;transform:translateX(-50%);align-items:center;
+  justify-content:center;gap:10px 16px;flex-wrap:wrap;width:max-content;max-width:48vw;
+  background:#071024e6;padding:10px 16px;color:#cce1ff;font:600 12px system-ui;letter-spacing:.2px;pointer-events:none}
+#driveTips span{white-space:nowrap}
+@media(max-width:1050px){
+  body.driving:not(:has(main:not([hidden]))) #driveTips{bottom:calc(5% + 56px);max-width:85vw}
+}
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
 <body class="arriving"><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<div id="driveTips">
+  <span><kbd>W S</kbd> Drive / reverse</span><span><kbd>A D</kbd> Steer</span>
+  <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>
+  <span><kbd>C</kbd> Look back</span><span><kbd>E</kbd> Exit</span>
+</div>
 <template id="discovery">
   <div class="discovery" role="status">
     <svg viewBox="0 0 48 52" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -148,7 +163,7 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
     </div>
     <div class="cluster">
       <div class="binding"><kbd>Shift</kbd> Sprint</div>
-      <div class="binding"><kbd>E</kbd> Dash</div>
+      <div class="binding"><kbd>E</kbd><span class="action">Dash<small>Drive nearby vehicles · Exit</small></span></div>
       <div class="binding"><kbd>Space</kbd><span class="action">Jump ×2<small>Hold at a wall to climb</small></span></div>
     </div>
     <div class="cluster">

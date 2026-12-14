@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {length,width} from './collisions.js'
 
 // Short pavement runs between buildings, away from the moving traffic.
 const plazas=[
@@ -31,7 +32,7 @@ export function commuters(roads,sites){
     add(x+.5,z+2.2,0,Math.PI,0,i%2?'phone':'chat')
   }
   // Small groups waiting for pickups on the Liquidity and Perps curbs.
-  for(const [x,z] of [[155,-66],[170,-66],[231,-36.25],[28,-244.8],[43,-244.8]]){
+  for(const [x,z] of [[155,-66],[170,-66],[231,-36.25],[28,-248.1],[43,-248.1]]){
     add(x,z,0,.1,0,'phone')
     add(x+1.35,z,0,Math.PI,0,'chat')
   }
@@ -95,12 +96,27 @@ export function crowdMeshes(model,batch,people){
     if(tint)mesh.setColorAt(mesh.count,tint)
     mesh.setMatrixAt(mesh.count++,pose.matrix)
   }
-  return function update(time,view,contact){
+  return function update(time,view,contact,vehicles){
+    const hazards=vehicles.filter(v=>v.claimed&&v.near)
     for(const mesh of meshes)mesh.count=0
     people.forEach((p,i)=>{
-      const {range,size,z,style}=p
+      const {range,size,style}=p
       const t=p.phase+(range?time*p.speed/range:0)
-      const x=p.x+range*Math.sin(t),d=view(x,p.y,z)
+      let x=p.x+range*Math.sin(t),z=p.z
+      // Step clear of vehicles that have left their lanes. Ease the offset
+      // in before the front bumper and out once the rear passes.
+      if(p.y<1)for(const v of hazards){
+        const dx=x-v.x,dz=z-v.z
+        if(dx*dx+dz*dz>100)continue
+        const c=Math.cos(v.yaw),s=Math.sin(v.yaw)
+        const along=Math.abs(c*dx-s*dz),side=s*dx+c*dz
+        const gap=width(v)+.76-Math.abs(side)
+        if(gap<=0)continue
+        const offset=gap*(side<0?-1:1)*(1-T.MathUtils.smoothstep(along,length(v)+.45,length(v)+6))
+        x+=s*offset
+        z+=c*offset
+      }
+      const d=view(x,p.y,z)
       if(d>185*185)return
       const stride=range?Math.cos(t):0
       const yaw=range?Math.PI*T.MathUtils.smoothstep(-stride,-.12,.12):p.phase

@@ -13,10 +13,10 @@ export function createMix(ctx) {
   const master = ctx.createGain()
   master.gain.value = .65
   master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
-  function bus(volume) {
+  function bus(volume,destination=master) {
     const node = ctx.createGain()
     node.gain.value = volume
-    node.connect(master)
+    node.connect(destination)
     return node
   }
   const music = bus(.65), effects = bus(.8)
@@ -87,6 +87,13 @@ export function createMix(ctx) {
   }
   const conversation=ambience(650,true,murmur)
   const bikeMotor=ambience(1570,true),rotors=ambience(330,true)
+  // One continuous electric motor. Smooth pitch changes across physics steps.
+  const driveBus=bus(0,effects),motorTone=ctx.createOscillator(),skid=ambience(2750)
+  motorTone.type='triangle'
+  motorTone.frequency.value=57
+  motorTone.connect(driveBus)
+  motorTone.start()
+  let running=false
   const horn=ctx.createStereoPanner()
   horn.connect(effects)
   let nextHorn=ctx.currentTime+14,altitude=0
@@ -188,6 +195,41 @@ export function createMix(ctx) {
     mute(mode){
       music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
       effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)
+    },
+    crash(force,scrape){
+      const t=ctx.currentTime,weight=Math.min(1,force/21),rub=Math.min(1,scrape/22)
+      // A short low thump under the panel crunch. Tangential speed
+      // controls the length and level of the sliding metal and tire sound.
+      if(weight>.055){
+        tone(effects,t,'sine',114,.16+.21*weight,.54*weight,32,.004)
+        noise(effects,t,320,.27,.62*weight)
+        noise(effects,t+.012,1870,.18,.44*weight)
+        tone(effects,t+.038,'triangle',238,.2,.09*weight,120)
+        if(weight>.45)noise(effects,t+.105,5100,.25,.14*weight)
+      }
+      if(rub>.12){
+        noise(effects,t,2600,.12+.35*rub,.24*rub,.025)
+        tone(effects,t,'triangle',810,.18+.18*rub,.041*rub,475,.034)
+      }
+    },
+    metalImpact(speed){
+      const t=ctx.currentTime,volume=.35+.65*Math.min(1,speed/24)
+      noise(effects,t,1900,.24,.25*volume)
+      tone(effects,t,'triangle',216,.21,.17*volume,69)
+      for(const f of [594,905,1474])tone(effects,t,'sine',f,.46,.038*volume,f*.94)
+    },
+    ignite(){
+      const t=ctx.currentTime
+      noise(effects,t,520,.21,.16)
+      tone(effects,t,'sine',64,.45,.18,285,.085)
+    },
+    drive(speed,braking){
+      if(speed===null&&!running)return
+      running=speed!==null
+      const rate=Math.min(1,Math.abs(speed)/45)
+      motorTone.frequency.setTargetAtTime(57+rate*205,ctx.currentTime,.09)
+      driveBus.gain.setTargetAtTime(running ? .068+.074*rate:0,ctx.currentTime,.06)
+      skid(braking ? .29*rate:0)
     },
     discover(complete){
       const t=ctx.currentTime

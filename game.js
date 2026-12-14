@@ -1,3 +1,6 @@
+import {installRoadside} from './roadside.js'
+import {installCrashEffects} from './effects.js'
+import {createDriving} from './driving.js'
 import {createRespawn} from './respawn.js'
 import {installDistricts,installSigns,exploration} from './districts.js'
 import {installSanctuary} from './sanctuary.js'
@@ -97,7 +100,7 @@ function requestRespawn(){
  }
 }
 function reset(){
- runner.reset()
+ onFoot()
  climbing=false;fov=78
  pos.copy(spawn);vel.setScalar(0);yaw=Math.PI+.09;pitch=.18;jumps=dash=boost=0
 }
@@ -122,6 +125,31 @@ const ride=createRailRide(train)
 const walkway=installRailway(train,solids)
 if(walkway)city.scene.add(walkway)
 const cars=train?.children.find(m=>m.isInstancedMesh)
+const updateRoadside=installRoadside(city.scene,solids,city.extinguish,speed=>mix?.metalImpact(speed))
+const crashEffects=installCrashEffects(city.scene)
+const driving=createDriving(life.vehicles,solids,(hit,closing)=>{
+ const strength=Math.max(closing,hit.scrape*.6)
+ if(!reducedMotion?.matches)crashEffects.burst(hit,strength,pos.y)
+ mix?.crash(hit.force,hit.scrape)
+})
+// E acts on the same vehicle the HUD offered on the last rendered frame.
+let pickup=null
+function enterVehicle(){
+ driving.enter(pickup,pos)
+ pickup=null
+ vel.setScalar(0)
+ climbing=false;boost=jumps=dash=0
+ runner.root.visible=false
+ document.body.classList.add('driving')
+ mix?.ignite()
+}
+function onFoot(){
+ driving.leave()
+ document.body.classList.remove('driving')
+ runner.reset()
+ vel.setScalar(0)
+ pitch=0
+}
 const carMatrix=new T.Matrix4(), offset=new V()
 function updateSound(){
  if(!mix)return
@@ -135,7 +163,8 @@ function updateSound(){
    pan=(offset.x*Math.cos(yaw)-offset.z*Math.sin(yaw))/Math.max(15,d)
  }
  mix.traffic(...life.trafficSound(eye,yaw))
- mix.move(vel.length(),runner.motion.step,climbing,distance,pan)
+ mix.drive(driving.car?driving.speed:null,held('Space'))
+ mix.move(driving.car?Math.abs(driving.speed):vel.length(),!driving.car&&runner.motion.step,climbing,distance,pan)
 }
 
 // Keep the landing shot intact until the first launch. Pause freezes the flight.
@@ -201,6 +230,7 @@ document.onmousemove=e=>{
    return
  }
  if(flight>=duration&&!respawn.state.active&&menu.hidden&&(document.pointerLockElement||e.buttons)){
+ if(driving.car){driving.look(e.movementX,e.movementY);return}
  yaw-=e.movementX*.002
  pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.52,1.52)
  }
@@ -220,6 +250,11 @@ window.onkeydown=e=>{
  if(flight<duration||respawn.state.active)return
  if(e.code==='KeyF')guide.toggle(pos)
  if(e.code==='KeyR'){requestRespawn();return}
+ if(driving.car){
+   if(e.code==='KeyE')driving.requestExit()
+   return
+ }
+ if(e.code==='KeyE'&&pickup&&!zip.active&&!ride.active){enterVehicle();return}
  if(e.code==='KeyX'&&zip.begin(pos)){
    ride.release()
    vel.setScalar(0)
@@ -287,6 +322,7 @@ function travelStatus(){
    const prompt=wait>0?'TRAIN IN '+wait+' S':'STEP ONTO TRAIN'
    return prompt+(zip.nearby(pos)?'  ·  X RETURN':'')
  }
+ if(pickup)return pickup.road&&!pickup.claimed?'E  /  HIJACK':'E  /  DRIVE'
  if(zip.nearby(pos))return 'X  /  RIDE ZIPLINE'
  return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY'
 }
@@ -294,7 +330,7 @@ const viewer=new V(),forward=new V()
 function updateLife(dt,pose){
  viewer.fromArray(pose.position)
  forward.fromArray(pose.target).sub(viewer).normalize()
- life.update(dt,viewer,forward)
+ life.update(dt,viewer,forward,driving.incoming)
 }
 function frame(elapsed){
  if(!arrival){
@@ -340,25 +376,46 @@ function frame(elapsed){
  }
  ride.sync(pos)
  constrainEdge('x')
- nearby=solids.filter(m=>m.bounds.distanceToPoint(pos)<7)
- if(zip.active){
+ if(!driving.car)driving.advanceTraffic(dt)
+ if(driving.car){
+   if(!transition.active){
+     driving.advance(dt,pos,held)
+     if(driving.impact>5)mix?.land(Math.min(30,driving.impact))
+     if(!driving.car)onFoot()
+   }
+ }else if(zip.active){
    dash-=dt
    zip.advance(dt,pos,vel)
  }else{
+   nearby=solids.filter(m=>!m.fallen&&m.bounds.distanceToPoint(pos)<7)
+   driving.parkedSolids(pos,nearby)
    const count=Math.ceil(dt*144)
    for(let i=0;i<count&&!transition.active;i++){climbing=false;step(dt/count)}
  }
+ updateRoadside(dt)
+ crashEffects.update(dt,life.vehicles)
  updateGrip(pos,yaw,zip.engagement)
  districts.update(dt)
  sanctuary.update(pos)
  if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
+ let pose
+ if(driving.car){
+   pose=driving.camera(held('KeyC'),reducedMotion?.matches)
+   eye.fromArray(pose.position)
+   yaw=Math.atan2(eye.x-pose.target[0],eye.z-pose.target[2])
+   hud.textContent=driving.status()
+ }else{
+   fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
+   runner.update(dt,pos,vel,yaw,pitch+transition.pitch,climbing,boost>0,handClearance,transition.crouch,zip.active)
+   pose=playerPose()
+ }
  if(!transition.active)guide.update(dt,pos,yaw)
- const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)
- hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()
- fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
- runner.update(dt,pos,vel,yaw,pitch+transition.pitch,climbing,boost>0,handClearance,transition.crouch,zip.active)
- const pose=playerPose()
  updateLife(dt,pose)
+ if(!driving.car){
+   pickup=driving.candidate(pos)
+   const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)
+   hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()
+ }
  city.setCameraPose(pose)
  updateSound()
 }

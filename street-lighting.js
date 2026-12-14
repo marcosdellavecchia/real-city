@@ -28,31 +28,50 @@ export function fixedLights(lights, pose, reference) {
 // soft footprints once. A broad falloff lets neighbouring lamps blend into
 // one another, and the remaining headroom limits brightness at intersections.
 const span = 600
-export function streetMap(scene) {
-  const size = 1024, scale = size / span
-  const pixels = new Uint8Array(size * size)
-  const point = new Vector3()
-  scene.updateMatrixWorld(true)
-  scene.traverse(mesh => {
-    if (!mesh.isMesh || !mesh.userData.streetGlowCard) return
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-    mesh.geometry.boundingBox.getCenter(point).applyMatrix4(mesh.matrixWorld)
-    const x = point.x * scale + size / 2 - .5
-    const z = point.z * scale + size / 2 - .5
-    const radius = 28 * scale
-    for (let j=Math.max(0, Math.ceil(z-radius)); j<=Math.min(size-1,z+radius); j++) {
-      for (let i=Math.max(0, Math.ceil(x-radius)); i<=Math.min(size-1,x+radius); i++) {
-        const d2 = ((i-x)**2 + (j-z)**2) / (scale*scale)
-        // Balance a defined centre with a soft spill into the next lamp.
-        const intensity = .48*Math.exp(-d2/32) + .37*Math.exp(-d2/106)
-        const index = j*size+i
-        pixels[index] += Math.round((255-pixels[index])*intensity)
+const size=1024,scale=size/span,radius=28*scale
+function paint(pixels,lights,x0,x1,z0,z1){
+  for(const {x,z,off} of lights){
+    if(off||x+radius<x0||x-radius>x1||z+radius<z0||z-radius>z1)continue
+    for(let j=Math.max(z0,Math.ceil(z-radius));j<=Math.min(z1,z+radius);j++){
+      for(let i=Math.max(x0,Math.ceil(x-radius));i<=Math.min(x1,x+radius);i++){
+        const d2=((i-x)**2+(j-z)**2)/(scale*scale)
+        const intensity=.48*Math.exp(-d2/32)+.37*Math.exp(-d2/106)
+        const index=j*size+i
+        pixels[index]+=Math.round((255-pixels[index])*intensity)
       }
     }
+  }
+}
+
+export function streetMap(scene){
+  const lights=[],pixels=new Uint8Array(size*size)
+  scene.updateMatrixWorld(true)
+  scene.traverse(mesh=>{
+    if(!mesh.isMesh||!mesh.userData.streetGlowCard)return
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox()
+    const point=mesh.geometry.boundingBox.getCenter(new Vector3()).applyMatrix4(mesh.matrixWorld)
+    lights.push({x:point.x*scale+size/2-.5,z:point.z*scale+size/2-.5,point})
   })
-  const texture = new DataTexture(pixels,size,size,RedFormat)
-  texture.minFilter = texture.magFilter = LinearFilter
-  texture.needsUpdate = true
+  paint(pixels,lights,0,size-1,0,size-1)
+  const texture=new DataTexture(pixels,size,size,RedFormat)
+  texture.minFilter=texture.magFilter=LinearFilter
+  texture.needsUpdate=true
+  // Repaint only the affected footprint. Neighbouring lamps overlap it.
+  texture.extinguish=bulbs=>{
+    let x0=size,x1=0,z0=size,z1=0
+    for(const light of lights){
+      if(light.off||!bulbs.some(b=>(b.x-light.point.x)**2+(b.z-light.point.z)**2<.25))continue
+      light.off=true
+      x0=Math.min(x0,Math.max(0,Math.ceil(light.x-radius)))
+      x1=Math.max(x1,Math.min(size-1,Math.floor(light.x+radius)))
+      z0=Math.min(z0,Math.max(0,Math.ceil(light.z-radius)))
+      z1=Math.max(z1,Math.min(size-1,Math.floor(light.z+radius)))
+    }
+    if(x0>x1)return
+    for(let j=z0;j<=z1;j++)pixels.fill(0,j*size+x0,j*size+x1+1)
+    paint(pixels,lights,x0,x1,z0,z1)
+    texture.needsUpdate=true
+  }
   return texture
 }
 
@@ -182,5 +201,7 @@ export function installStreetLighting(scene,phase={value:0},officeClock={value:0
     }
     material.needsUpdate = true
   }
-  return progress => { amount.value = MathUtils.smoothstep(progress,.2,.94) }
+  const progress=t=>{amount.value=MathUtils.smoothstep(t,.2,.94)}
+  progress.extinguish=map.value.extinguish
+  return progress
 }
