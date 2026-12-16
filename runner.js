@@ -1,3 +1,4 @@
+import {gestureDuration} from './protocol.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -171,7 +172,7 @@ export function createRunner(scene){
     motion.step=false
   }
   reset()
-  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,zipping=false){
+  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,zipping=false,gesture=null,serverTime=0){
     root.visible=true
     root.position.copy(pos)
     root.rotation.y=yaw
@@ -208,15 +209,23 @@ export function createRunner(scene){
     motion.step=(climbing||grounded&&speed>2)&&
       Math.floor((oldPhase-1.28)/Math.PI)!==Math.floor((phase-1.28)/Math.PI)
     const breath=.006*Math.sin(time*2.4)+.002*Math.sin(time*4.8-.6)
-    const shift=-.032*Math.cos(phase)*run+.004*Math.sin(time*1.7)
+    // Both perspectives use the same server clock. Climbing, landing
+    // and zipline poses keep control of the hands during traversal.
+    const age=gesture?serverTime-gesture.start:0
+    const blend=T.MathUtils.smoothstep(age,0,.28)*(1-T.MathUtils.smoothstep(age,gestureDuration-.34,gestureDuration))
+      *(1-Math.max(climb,air,dash,crouch,hang))
+    const action=gesture?.name
+    const dance=action==='Dance'?blend*(1-run):0
+    const beat=Math.sin(age*8)
+    const shift=.1*beat*dance-.032*Math.cos(phase)*run+.004*Math.sin(time*1.7)
     const bounce=.032*Math.cos(phase*2-.68)*run
-    const waist=.923-.046*run+bounce-.16*load-.045*air-.31*crouch
+    const waist=.923-.1*dance*beat*beat-.046*run+bounce-.16*load-.045*air-.31*crouch
     const lookDown=T.MathUtils.smoothstep(-pitch,.52,1.48)
     const lean=.07*lateral*run-.015*turn
     motion.eyeY=.39*bounce-.067*load-.35*crouch
     body.position.set(shift,waist+breath*.36,.18)
     body.rotation.x=lerp(-.08-.11*drive-.13*dash-.16*load-.24*crouch,.36,lookDown)
-    body.rotation.y=-Math.sin(phase-.14)*.108*drive-.052*turn+.045*climb*Math.sin(phase)
+    body.rotation.y=.34*beat*dance-Math.sin(phase-.14)*.108*drive-.052*turn+.045*climb*Math.sin(phase)
     body.rotation.z=-lean+shift*.57
     for(const {s,upper,forearm,hand,thigh,shin,boot} of sides){
       const stride=s*Math.sin(phase), swingPhase=s*Math.cos(phase)
@@ -258,6 +267,30 @@ export function createRunner(scene){
       const release=crouch+s*.58*crouch*(1-crouch)
       wrist.lerp(target.set(s*.31,.74+.11*s,-.4+.045*s),release)
       wrist.lerp(target.set(s*.17,1.89,-.21),hang)
+      let pose=0,angle=0,roll=0,curl=0
+      if(blend>0){
+        if(action==='Wave'&&s===1){
+          pose=blend
+          target.set(.34+.115*Math.sin(age*13),1.73+.03*Math.cos(age*13),-.34)
+          angle=1.43;roll=-.45*Math.sin(age*13)
+        }else if(action==='Salute'&&s===1){
+          pose=blend
+          target.set(.245,1.6,-.19)
+          angle=.15;roll=-1.25
+        }else if(action==='Cheer'){
+          pose=blend
+          target.set(s*.36,1.78+.1*Math.cos(age*11),-.22)
+          angle=1.34;curl=1
+        }else if(dance>0){
+          pose=dance
+          target.set(s*.4+shift,1.31+s*beat*.33,-.31+.1*Math.cos(age*8))
+          angle=.68+s*.55*beat;curl=.7
+        }
+        if(pose){
+          wrist.lerp(target,pose)
+          hint.lerp(target.set(s*.48,-.4,.14),pose)
+        }
+      }
       const room=clearance(wrist)
       const brace=Math.max(hang,climb,clamp((.2-wrist.z-room)/.16,0,1))
       wrist.z=Math.max(wrist.z,-room+.197-.134*brace)
@@ -267,7 +300,11 @@ export function createRunner(scene){
       const tilt=lerp(lerp(lowerAngle-Math.PI/2,.04+.18*rise,reach),-.48,release)
       hand.rotation.set(lerp(tilt,1.43,brace),s*lerp(inward*3,.18,reach)*(1-brace),
         -s*lerp(1.27-.32*run,.18,Math.max(reach,release))*(1-brace),'XYZ')
-      hand.morphTargetInfluences[0]=lerp(clamp(.24+.52*run-.63*air-.8*brace-.24*crouch,0,1),.94,hang)
+      hand.rotation.x=lerp(hand.rotation.x,angle,pose)
+      if(action==='Salute')hand.rotation.y=lerp(hand.rotation.y,1.24,pose)
+      hand.rotation.z=lerp(hand.rotation.z,roll,pose)
+      const fingers=lerp(clamp(.24+.52*run-.63*air-.8*brace-.24*crouch,0,1),.94,hang)
+      hand.morphTargetInfluences[0]=lerp(fingers,curl,pose)
     }
   }
   return {root,update,reset,motion}

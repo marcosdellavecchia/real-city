@@ -9,3 +9,13 @@ export function cleanName(value){
   const name=Array.from(text).slice(0,16).join('').trim()
   return /[\p{L}\p{N}]/u.test(name)?name:''
 }
+
+export const emotes=['Wave','Salute','Cheer','Dance']
+export const gestureDuration=2.2
+export function cleanChat(value){
+  if(typeof value!=='string')return ''
+  const text=value.normalize('NFC').replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,' ')
+    .replace(/\s+/gu,' ').trim()
+  const result=Array.from(text).slice(0,160).join('').trim()
+  return /[^\p{Cf}\p{M}\s]/u.test(result)?result:''
+}

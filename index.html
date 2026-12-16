@@ -143,10 +143,40 @@ body.driving:not(:has(main:not([hidden]))) #driveTips{
 #online{position:absolute;right:4%;top:5%;color:#b5d9ff;background:#06122bd9;
   padding:10px 13px;border-left:2px solid #66edff;font-size:11px;pointer-events:none}
 body.arriving #online,body:has(main:not([hidden])) #online{display:none}
+#social{position:absolute;bottom:calc(5% + 62px);left:4%;width:min(365px,90vw);
+  color:#ecf5ff;letter-spacing:0;font:500 14px/1.4 system-ui,sans-serif;pointer-events:none}
+.arriving #social,body:has(main:not([hidden])) #social{display:none}
+#social small{display:block;width:fit-content;background:#071024cf;padding:7px 10px;
+  font:700 11px monospace;white-space:pre;color:#b6d6ff;letter-spacing:.6px}
+#social [role=log]{max-height:24vh;overflow:hidden;overflow-wrap:anywhere}
+#social [role=log]>div{padding:6px 11px;background:#050f24eb;border-left:2px solid #488ce5}
+#social strong{color:#8acaff;margin-right:9px;font-size:13px}
+#social .reaction{color:#6de7f8;font-style:italic}
+#social .notice{color:#ffc77e}
+#social:not([data-mode=chat]) [role=log]>div:not(.fresh){display:none}
+#social:not([data-mode=chat]) [role=log]>div.fresh{animation:chat-fade 9s forwards}
+@keyframes chat-fade{0%,80%{opacity:1}100%{opacity:0}}
+#social[data-mode]{pointer-events:auto;background:#05132bea;box-shadow:0 6px 25px #02071955}
+#social[data-mode] small{color:#92d6ff;padding:10px 12px}
+#social[data-mode=chat] [role=log]{max-height:34vh;overflow-y:auto;scrollbar-color:#4680ae transparent}
+#social input{box-sizing:border-box;width:100%;padding:12px 10px;font:inherit;color:white;
+  background:#10274a;border:1px solid #7dbaff;outline:none;caret-color:#6de7f8}
+#social input::placeholder{color:#b3cbee}
+#social nav:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 8px 8px}
+#social button{display:flex;align-items:center;gap:10px;margin:0;padding:9px 12px;background:#112a50;
+  color:#f0f8ff;font:600 14px system-ui;letter-spacing:0}
+#social button:hover,#social button:focus-visible{background:#224e87}
+@media(max-width:1050px){body.driving #social{bottom:calc(5% + 118px)}}
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
 <body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><output></output><span id="online" hidden></span><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<aside id="social" aria-label="City chat and emotes">
+  <div role="log" aria-label="City messages" aria-live="polite"></div>
+  <small>T  Chat     B  Emotes</small>
+  <input hidden maxlength="160" aria-label="Message everyone in the city" placeholder="Message everyone…" autocomplete="off">
+  <nav hidden aria-label="Choose an emote"></nav>
+</aside>
 <div id="driveTips">
   <span><kbd>W S</kbd> Drive / reverse</span><span><kbd>A D</kbd> Steer</span>
   <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>
@@ -204,6 +234,6 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
   compact.addEventListener('change', fitGuide)
   fitGuide()
 </script>
-<script type=module>import("./game.js").catch(error=>{console.error(error);document.querySelector("button").textContent="CITY LOAD FAILED · RELOAD"})</script>
+<script type=module>import("./game.js").catch(error=>{console.error(error);document.querySelector("main button").textContent="CITY LOAD FAILED · RELOAD"})</script>
 </body>
 </html>

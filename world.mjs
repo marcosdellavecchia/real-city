@@ -7,7 +7,7 @@ import {createFleet,advanceFleet} from './city-life.js'
 import {createDriving} from './driving.js'
 import {insideRoad} from './perimeter.js'
 import {installSanctuary} from './sanctuary.js'
-import {controls,capacity,cleanName} from './protocol.js'
+import {controls,capacity,cleanName,cleanChat,emotes,gestureDuration} from './protocol.js'
 
 export async function streets(){
   const data=readFileSync(new URL('./city-fast.glb',import.meta.url))
@@ -55,7 +55,7 @@ export function createWorld(solids){
     let id=1
     while(players.has(id))id++
     const p={id,name:"Player "+id,pos:spawn(id),yaw:Math.PI+.09,pitch:0,flags:0,keys:0,
-      inputAt:time,credit:.5,seen:0,events:[],revision:0}
+      inbox:[],tokens:4,refill:time,inputAt:time,credit:.5,seen:0,events:[],revision:0}
     p.drive=createDriving(vehicles,solids,(hit,closing)=>{
       if(p.events.length<6)p.events.push([hit,closing])
     },physics)
@@ -71,7 +71,31 @@ export function createWorld(solids){
     release(p)
     players.delete(p.id)
   }
+  // Send only to players already connected. A slow peer cannot retain an
+  // unbounded backlog, and a new arrival never receives earlier messages.
+  function enqueue(p,event){
+    if(p.inbox.length>=50)p.inbox.shift()
+    p.inbox.push(event)
+  }
+  function publish(p,msg){
+    const emote=msg.action==='emote'
+    const text=emote?msg.value:cleanChat(msg.value)
+    if(!text||emote&&!emotes.includes(text))return
+    p.tokens=Math.min(4,p.tokens+(time-p.refill)/1.5)
+    p.refill=time
+    if(p.tokens<1||emote&&p.gesture&&time-p.gesture.start<gestureDuration){
+      if(!(p.noticeUntil>time)){
+        enqueue(p,{notice:'Wait a moment before sending again.'})
+        p.noticeUntil=time+1
+      }
+      return
+    }
+    p.tokens--
+    if(emote)p.gesture={name:text,start:time}
+    for(const other of players.values())enqueue(other,{id:p.id,name:p.name,text,emote})
+  }
   function input(p,msg){
+    if(msg?.action==='chat'||msg?.action==='emote')return publish(p,msg)
     if(msg?.action==='rename'){
       if(typeof msg.name==='string')p.name=cleanName(msg.name)||'Player '+p.id
       return
@@ -79,6 +103,7 @@ export function createWorld(solids){
     if(!msg||msg.revision!==p.revision)return
     if(msg.action==='reset'){
       release(p)
+      p.gesture=null
       p.pos.copy(spawn(p.id))
       p.flags=0
       p.revision++
@@ -136,7 +161,8 @@ export function createWorld(solids){
     const people=[]
     for(const other of players.values()){
       const {id,pos,yaw,pitch,flags,drive,revision}=other
-      people.push({id,name:other.name,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
+      const gesture=other.gesture
+      people.push({id,gesture:gesture&&time-gesture.start<gestureDuration?gesture:undefined,name:other.name,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
         car:vehicles.indexOf(drive.car),revision})
     }
     const cars=[]
@@ -148,6 +174,7 @@ export function createWorld(solids){
     const {speed,exiting,blocked}=p.drive
     const state={time,id:p.id,people,cars,speed,exiting,blocked,bump:p.bump,
       crashes:p.events.splice(0),fallen:fallen.slice(p.seen)}
+    if(p.inbox.length)state.messages=p.inbox.splice(0)
     p.bump=0;p.seen=fallen.length;p.initialized=true
     return state
   }

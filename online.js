@@ -20,12 +20,12 @@ function avatar(scene,id,vehicles){
   helmet.position.set(0,.645,-.065)
   const pos=new T.Vector3(),velocity=new T.Vector3(),target=new T.Vector3()
   let yaw=0
-  function draw(dt,p,eye){
+  function draw(dt,p,eye,time){
     target.set(p.x,p.y,p.z)
     const distance=target.distanceTo(eye)
     if(p.car>=0||distance>170||distance<.75){
       const car=vehicles[p.car]
-      tag.update(p.name,car??target,distance,car?.type===6?2.65:2.3)
+      tag.update(p.gesture?p.name+' · '+p.gesture.name:p.name,car??target,distance,car?.type===6?2.65:2.3)
       body.root.visible=false
       return
     }
@@ -38,7 +38,7 @@ function avatar(scene,id,vehicles){
     yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*k
     helmet.rotation.x=p.pitch*.65
     tag.update(p.name,pos,distance,2.02)
-    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.flags&4)
+    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.flags&4,p.gesture,time)
   }
   function dispose(){
     tag.dispose()
@@ -52,13 +52,16 @@ function avatar(scene,id,vehicles){
   return {draw,dispose}
 }
 
-export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change,crash,bump,readPose}){
+export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change,crash,bump,readPose,receive}){
   const status=document.querySelector('#online')
   const props=new Map(solids.filter(s=>s.knockDown).map(s=>[s.name,s]))
   const peers=new Map()
   const endpoint=document.querySelector('meta[name="city-socket"]').content||
     (location.protocol==='https:'?'wss://':'ws://')+location.host+'/city'
   const socket=new WebSocket(endpoint)
+  function publish(action,value){
+    if(self&&socket.readyState===1)socket.send(JSON.stringify({action,value}))
+  }
   function rename(value){
     if(socket.readyState===1)socket.send(JSON.stringify({action:'rename',name:value}))
   }
@@ -105,6 +108,7 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     const text=last<until?label+'   ·   '+event:label
     if(status.textContent!==text)status.textContent=text
     status.hidden=false
+    if(state.messages)for(const event of state.messages)receive(event)
     for(const [name,yaw,speed] of state.fallen)props.get(name)?.knockDown(yaw,speed)
     for(const args of state.crashes)crash(...args)
     if(state.bump)bump(state.bump)
@@ -117,6 +121,7 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     if(first)ready(self)
     else if(self.revision!==previous.revision)change(self)
   }
+  const clock=()=>state.time+Math.min(.15,(performance.now()-last)/1000)
   function update(dt,pos){
     if(!state)return
     if(performance.now()-sent>=45)send()
@@ -127,7 +132,8 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
       v.x+=(g.x-v.x)*k;v.y+=(g.y-v.y)*k;v.z+=(g.z-v.z)*k
       v.yaw+=Math.atan2(Math.sin(g.yaw-v.yaw),Math.cos(g.yaw-v.yaw))*k
     }
-    for(const p of state.people)peers.get(p.id)?.draw(dt,p,pos)
+    const time=clock()
+    for(const p of state.people)peers.get(p.id)?.draw(dt,p,pos,time)
   }
-  return {update,send,rename,get state(){return state},get time(){return state.time+Math.min(.15,(performance.now()-last)/1000)},close(){socket.close()}}
+  return {update,send,rename,publish,get gesture(){return self?.gesture},get state(){return state},get time(){return clock()},close(){socket.close()}}
 }

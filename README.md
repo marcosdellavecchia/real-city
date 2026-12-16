@@ -12,6 +12,12 @@ For a separate static frontend, keep the existing Vercel build and set `CITY_SOC
 
 The server assigns temporary player numbers, validates movement range and speed, and simulates traffic, car controls, vehicle collisions and fallen fixtures. Walking and jumping use local collision prediction. Other players on foot are nonblocking. Cosmetic effects, pedestrians and guide discoveries remain local. There are no accounts or persistent saves on the server.
 
+## Chat and emotes
+
+Press **T** or **Enter** to chat with everyone connected. Enter sends a message of up to 160 characters and Escape cancels. Open chat again to scroll through the last 50 lines received in this tab. Chat is public within the city. New arrivals do not receive past messages.
+
+Press **B** and choose **1** Wave, **2** Salute, **3** Cheer or **4** Dance. You can also click a gesture. Drivers show reactions above their cars. Opening either panel clears movement inputs while the world keeps running. A moving car can coast.
+
 ## Controls
 
 Move with WASD or the arrow keys and aim with the mouse. If mouse capture is unavailable, drag to look. Shift sprints. Press Space twice for a double jump, or keep moving into a wall with Space held to scale it. Away from vehicles, E dashes in the direction you face, including midair. Escape pauses and R returns to the starting rooftop. At the city boundary you can move along the edge or turn back. Respawn is manual.

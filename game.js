@@ -1,3 +1,4 @@
+import {createSocial} from './social.js'
 import {cleanName} from './protocol.js'
 import {connectCity} from './online.js'
 import {cityEdge,constrainRunner,perimeterRoad} from './perimeter.js'
@@ -197,6 +198,10 @@ let flight=0
 button.disabled=false
 button.textContent='START GAME  ↗'
 let online=null
+const social=createSocial((action,value)=>online?.publish(action,value),()=>{
+ keys.clear()
+ online?.send()
+},lock)
 const nameInput=document.querySelector('#player-name')
 const nameKey='real-city.displayName'
 try{nameInput.value=cleanName(localStorage.getItem(nameKey))}catch{}
@@ -237,6 +242,7 @@ button.onclick=()=>{
  try{
    online=connectCity({
      scene:city.scene,vehicles:life.vehicles,solids,keys,name,change:changedPlayer,
+     receive:social.receive,
      readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
      crash,bump:speed=>mix?.land(Math.min(30,speed)),
      ready(self){
@@ -285,6 +291,7 @@ function cueTrain(time,blend=1){
  }
 }
 function pause(){
+ social.close(false)
  if(!menu.hidden)return
  city.params.train.animate=false
  sanctuary.pause()
@@ -293,10 +300,11 @@ function pause(){
  keys.clear();online?.send();menu.hidden=false;button.textContent='RESUME  ↗'
  document.exitPointerLock?.()
 }
-document.onpointerlockchange=()=>{if(!document.pointerLockElement)pause()}
+document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!social.active)pause()}
 window.onblur=pause
 window.addEventListener("pagehide",()=>online?.close())
 document.onmousemove=e=>{
+ if(social.active)return
  if(!arrival&&!reducedMotion?.matches){
    title.point(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
    return
@@ -308,11 +316,13 @@ document.onmousemove=e=>{
  }
 }
 window.onkeyup=e=>{
+ if(social.active)return
  keys.delete(e.code)
  if(driving.car)online?.send()
 }
 window.onkeydown=e=>{
  if(!menu.hidden)return
+ if((social.active||flight>=duration&&!respawn.state.active)&&social.key(e))return
  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
  if(e.repeat)return
  keys.add(e.code)
@@ -484,7 +494,7 @@ function frame(elapsed){
    fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
    impact.update(dt,transition.active||zip.active?0:-vel.y,reducedMotion?.matches)
    runner.update(dt,pos,vel,yaw,pitch+transition.pitch+impact.motion.pitch,climbing,boost>0,
-     handClearance,Math.max(transition.crouch,impact.motion.crouch),zip.active)
+     handClearance,Math.max(transition.crouch,impact.motion.crouch),zip.active,online.gesture,online.time)
    pose=playerPose()
  }
  if(!transition.active)guide.update(dt,pos,yaw)
