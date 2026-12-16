@@ -108,3 +108,51 @@ test('wheels cross low steps and settle back to street level',()=>{
   run(50,'KeyW')
   assert.ok(pos.x>24&&pos.y<.01)
 })
+
+test('reverse and steering free the car from a three-car pileup beside walls',()=>{
+  const walls=[wall(27.5,0,.25,45),wall(22,4,22,.25),wall(22,-4,22,.25)]
+  const box=new T.Box3(new T.Vector3(-2.24,.56,-1.08),new T.Vector3(2.24,1.65,1.08))
+  const matrix=new T.Matrix4()
+  for(const rate of [30,60,90,120])for(const step of [1,2,7]){
+    const car={x:0,z:0,type:3,yaw:0}
+    const cars=[car,{x:20,z:step*.28,type:1,yaw:Math.PI/4},
+      {x:25,z:-step*.3,type:3,yaw:0}]
+    const pos=new T.Vector3()
+    const world={moving:new Set(),drivers:new Map()}
+    const drive=createDriving(cars,walls,undefined,world)
+    const traffic=createDriving(cars,walls,undefined,world)
+    drive.enter(car,pos)
+    world.drivers.set(car,drive)
+    function run(frames,...keys){
+      for(let i=0;i<frames;i++){
+        traffic.advanceTraffic(1/rate)
+        drive.advance(1/rate,pos,k=>+keys.includes(k))
+        assert.ok(!overlap(car,cars[1])&&!overlap(car,cars[2]))
+        for(const wall of walls){
+          matrix.makeRotationY(car.yaw).setPosition(pos.x-wall.position.x,-9,pos.z-wall.position.z)
+          assert.ok(!wall.geometry.boundsTree.intersectsBox(box,matrix))
+        }
+      }
+    }
+    run(Math.round(rate*8/3),'KeyW')
+    const pinned=pos.clone()
+    run(rate*1.5,'KeyS','KeyA')
+    assert.ok(pos.distanceTo(pinned)>1,'stuck at '+rate+' Hz, step '+step)
+  }
+})
+
+test('can reverse away from real city facades while steering',async()=>{
+  const {streets,createWorld}=await import('./world.mjs')
+  const solids=await streets()
+  createWorld(solids) // Register breakable street fixtures.
+  for(const [x,z,turn] of [[-128,164,4],[-128,164,7],[-215,-186,4],[-211,-186,4],[158,-68,7]]){
+    const car={x,z,yaw:turn*Math.PI/6,type:x===-215||x===-211?4:3}
+    const pos=new T.Vector3()
+    const drive=createDriving([car],solids)
+    drive.enter(car,pos)
+    for(let i=0;i<125;i++)drive.advance(1/60,pos,k=>+(k==='KeyW'||k==='ShiftLeft'))
+    const before=pos.clone()
+    for(let i=0;i<55;i++)drive.advance(1/60,pos,k=>+(k==='KeyS'||k==='KeyA'))
+    assert.ok(pos.distanceTo(before)>.5,'blocked near '+before.toArray())
+  }
+})

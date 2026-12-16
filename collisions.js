@@ -41,6 +41,8 @@ export function contact(a,b){
   const result={}
   if(!overlap(a,b,result))return null
   const {nx,nz,depth}=result
+  result.separateX=nx
+  result.separateZ=nz
   const ta=projection(a,-nz,nx),tb=projection(b,-nz,nx)
   const offset=(b.z-a.z)*nx-(b.x-a.x)*nz
   const t=(Math.max(-ta,offset-tb)+Math.min(ta,offset+tb))*.5

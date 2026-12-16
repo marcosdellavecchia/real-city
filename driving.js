@@ -190,18 +190,37 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     next.x=v.x+vx*h
     next.z=v.z+vz*h
     const traversable=()=>clear(next.x,next.z,next.yaw,length(v),width(v),height(v)+(v.y??0),true,obstacles)
-    if(!traversable()){
-      // A shallow scrape sheds speed along the wall. Don't rotate a
-      // bumper through a building when the rest of the car fits.
-      if(Math.min(Math.abs(vx),Math.abs(vz))>Math.hypot(vx,vz)*.55)return false
-      if(Math.abs(vx)>Math.abs(vz))next.z=v.z
-      else next.x=v.x
-      if(!traversable()){
-        next.yaw=v.yaw
-        if(!traversable())return false
-      }
-      if(v===car)speed*=Math.exp(-1.3*h)
-      else{
+    // Steering can swing the other end of the car into the obstacle.
+    // Keep the translation when only the rotation is blocked.
+    const attempt=(x,z,yaw)=>{
+      next.x=x;next.z=z;next.yaw=yaw
+      return traversable()
+    }
+    const x=next.x,z=next.z,yaw=next.yaw
+    if(!traversable()&&!(spin&&attempt(x,z,v.yaw))){
+      // Probe both slide directions. The larger component can be the
+      // blocked one, especially when backing out of a corner.
+      const slide=(tx,tz)=>attempt(tx,tz,yaw)||(spin&&attempt(tx,tz,v.yaw))
+      const alongX=Math.abs(vx)>Math.abs(vz)
+      const tryX=()=>Math.abs(vx)>.001&&slide(x,v.z)
+      const tryZ=()=>Math.abs(vz)>.001&&slide(v.x,z)
+      const slid=alongX?tryX()||tryZ():tryZ()||tryX()
+      if(!slid)return false
+      if(v===car){
+        const normal=Math.abs(next.x===v.x?vx:vz)
+        const tangent=Math.abs(next.x===v.x?vz:vx)
+        // When wedged nearly parallel to a wall, let a slow scrape
+        // straighten the bumper instead of digging the opposite end in.
+        if(tangent<6&&normal<tangent*.32&&next.yaw===v.yaw){
+          const axis=next.x===v.x?Math.PI/2:0
+          const angle=v.yaw-axis
+          const error=Math.atan2(Math.sin(2*angle),Math.cos(2*angle))*.5
+          const aligned=v.yaw-clamp(error,-h*.65,h*.65)
+          if(!attempt(next.x,next.z,aligned))attempt(next.x,next.z,v.yaw)
+        }
+        if(normal>tangent)impact=Math.max(impact,normal)
+        speed*=Math.exp(-h*Math.min(30,1.3*normal/Math.max(.1,tangent)))
+      }else{
         if(next.x===v.x)motion.vx=0
         if(next.z===v.z)motion.vz=0
         motion.spin*=.6
@@ -213,11 +232,28 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
       const hit=contact(next,other)
       if(!hit)continue
       react(v,other,motion,hit)
-      // Keep the tangential part of the step. Never correct penetration
-      // by pushing a car through another vehicle or a nearby wall.
-      next.x-=hit.nx*(hit.depth+.001)
-      next.z-=hit.nz*(hit.depth+.001)
-      if(!traversable()||vehicles.some(b=>v!==b&&overlap(next,b)))return true
+      // Rounded bumper normals are for impulses only. Separate along the
+      // actual shortest axis and recheck against the rest of the pileup.
+      const tx=next.x,tz=next.z
+      next.x-=hit.separateX*(hit.depth+.001)
+      next.z-=hit.separateZ*(hit.depth+.001)
+      const free=()=>!vehicles.some(b=>v!==b&&overlap(next,b))
+      if(!traversable()||!free()){
+        if(!attempt(tx,tz,v.yaw))return false
+        for(let pass=0;pass<3;pass++){
+          const normal={}
+          if(!vehicles.some(b=>b!==v&&overlap(next,b,normal)))break
+          next.x-=normal.nx*(normal.depth+.0001)
+          next.z-=normal.nz*(normal.depth+.0001)
+        }
+        if(!traversable()||!free()){
+          // Between a wall and a car, even the correction can point into
+          // the wall. Take a clear component of the original step instead.
+          const escape=(x,z)=>attempt(x,z,v.yaw)&&free()
+          const escaped=(tx!==v.x&&escape(tx,v.z))||(tz!==v.z&&escape(v.x,tz))
+          if(!escaped)return false
+        }
+      }
       break
     }
     if(hits.length){
