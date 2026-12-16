@@ -150,19 +150,9 @@ export function installTrails(scene,fleet,lane){
   ribbons.frustumCulled=false
   ribbons.name='Traffic light trails'
   scene.add(ribbons)
-  // The driven car leaves ribbons along its actual path, including slides.
-  // Keep a short history for just that vehicle, independent of frame rate.
-  const history=[]
-  let driver
+  // Store independent paths for nearby streamed cars and local drivers.
+  const paths=new WeakMap()
   return time=>{
-    const current=fleet.find(v=>v.driven)
-    if(driver!==current)history.length=0
-    driver=current
-    if(driver){
-      const {x,z,yaw,y=0}=driver
-      history.push({x,z,yaw,y,time})
-      while(history.length>2&&history[1].time<time-duration)history.shift()
-    }
     let changed=false
     let vertex=0
     for(const car of fleet){
@@ -178,11 +168,20 @@ export function installTrails(scene,fleet,lane){
       }
       changed=car.trail=true
       const [back,height,width]=type===4?[-1.42,.78,.14]:[rearX,rearY,rearZ]
-      let cursor=history.length-1
+      const streamed=car.driven||car.goal
+      let history=paths.get(car)
+      if(streamed){
+        if(!history)paths.set(car,history=[])
+        const last=history.at(-1)
+        if(last&&(time-last.time>.2||Math.hypot(car.x-last.x,car.z-last.z)>8))history.length=0
+        history.push({x:car.x,z:car.z,y:car.y??0,yaw:car.yaw,time})
+        while(history.length>2&&history[1].time<time-duration)history.shift()
+      }
+      let cursor=streamed?history.length-1:0
       for(let j=0;j<=segments;j++){
         const f=j/segments
         let x,z,yaw,y=0
-        if(car.driven){
+        if(streamed){
           const t=time-f*.19
           while(cursor>0&&history[cursor-1].time>=t)cursor--
           const b=history[cursor],a=history[cursor-1]??b

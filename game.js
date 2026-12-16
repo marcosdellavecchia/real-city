@@ -1,3 +1,6 @@
+import {cleanName} from './protocol.js'
+import {connectCity} from './online.js'
+import {cityEdge,constrainRunner,perimeterRoad} from './perimeter.js'
 import {createImpact} from './impact.js'
 import {installRoadside} from './roadside.js'
 import {installCrashEffects} from './effects.js'
@@ -44,6 +47,9 @@ function cast(p,d,len){
  return ray.intersectObjects(nearby,false)[0]?.distance??Infinity
 }
 installBeacons(city.scene,solids,(x,z)=>300-cast(new V(x,300,z),down,310))
+const road=perimeterRoad()
+road.visible=false
+city.scene.add(road)
 const landmarks=new T.Group()
 landmarks.visible=false
 city.scene.add(landmarks)
@@ -130,16 +136,18 @@ if(walkway)city.scene.add(walkway)
 const cars=train?.children.find(m=>m.isInstancedMesh)
 const updateRoadside=installRoadside(city.scene,solids,city.extinguish,speed=>mix?.metalImpact(speed))
 const crashEffects=installCrashEffects(city.scene)
-const driving=createDriving(life.vehicles,solids,(hit,closing)=>{
+const driving=createDriving(life.vehicles,solids)
+function crash(hit,closing){
+ driving.shake(closing)
  const strength=Math.max(closing,hit.scrape*.6)
  if(!reducedMotion?.matches)crashEffects.burst(hit,strength,pos.y)
  mix?.crash(hit.force,hit.scrape)
-})
+}
 // E acts on the same vehicle the HUD offered on the last rendered frame.
 let pickup=null
-function enterVehicle(){
+function enterVehicle(vehicle){
  impact.reset()
- driving.enter(pickup,pos)
+ driving.enter(vehicle,pos)
  pickup=null
  vel.setScalar(0)
  climbing=false;boost=jumps=dash=0
@@ -188,7 +196,66 @@ const duration=2.8
 let flight=0
 button.disabled=false
 button.textContent='START GAME  ↗'
-button.onclick=async()=>{
+let online=null
+const nameInput=document.querySelector('#player-name')
+const nameKey='real-city.displayName'
+try{nameInput.value=cleanName(localStorage.getItem(nameKey))}catch{}
+nameInput.onkeydown=e=>{
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();button.click()}
+}
+function changedPlayer(player){
+ pickup=null
+ if(player.car>=0){
+   ride.release()
+   zip.release()
+   enterVehicle(life.vehicles[player.car])
+ }else{
+   if(driving.car)onFoot()
+   pos.set(player.x,player.y,player.z)
+   vel.setScalar(0)
+ }
+}
+function disconnected(full){
+ online=null
+ clearInterval(timer)
+ audio?.suspend().catch(()=>{})
+ if(menu.hidden)pause()
+ else document.exitPointerLock?.()
+ button.disabled=false
+ button.textContent=full?'CITY FULL · RETRY':arrival?'CONNECTION LOST · REJOIN':'CITY OFFLINE · RETRY'
+ if(arrival)button.onclick=()=>location.reload()
+}
+button.onclick=()=>{
+ const name=cleanName(nameInput.value)
+ nameInput.value=name
+ nameInput.blur()
+ try{localStorage.setItem(nameKey,name)}catch{}
+ if(online?.state){online.rename(name);play();return}
+ if(online)return
+ button.disabled=true
+ button.textContent='JOINING CITY…'
+ try{
+   online=connectCity({
+     scene:city.scene,vehicles:life.vehicles,solids,keys,name,change:changedPlayer,
+     readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
+     crash,bump:speed=>mix?.land(Math.min(30,speed)),
+     ready(self){
+       nameInput.placeholder='Player '+self.id
+       spawn.set(self.x,self.y,self.z)
+       pos.copy(spawn)
+       button.disabled=false
+       play()
+     },closed:disconnected
+   })
+ }catch{disconnected(false);return}
+ // Keep audio activation and pointer lock in the original user gesture.
+ try{startAudio()}catch(error){console.warn(error)}
+ lock()
+}
+function lock(){
+ try{city.canvas.requestPointerLock()?.catch(()=>{})}catch{}
+}
+function play(){
  landmarks.visible=true
  const firstLaunch=!arrival
  if(firstLaunch){
@@ -196,25 +263,25 @@ button.onclick=async()=>{
    arrival=arrivalPath(city.getCameraPose(),playerPose(),cinematic)
    if(cinematic){
      updateTrails=installTrails(city.scene)
-     cueTrain()
+     cueTrain(online.time)
    }
  }
  menu.hidden=true
  city.params.train.animate=true
  document.body.classList.add("started")
  try{
-   startAudio()
+   if(!firstLaunch)startAudio()
    if(firstLaunch&&updateTrails)mix?.launch()
  }catch(error){console.warn(error)}
- try{await city.canvas.requestPointerLock()}catch{}
+ if(!firstLaunch)lock()
 }
-// Cue the train once, while it is still distant, so it crosses the gap
-// just as control passes to the player. Resuming never restarts the shot.
-function cueTrain(){
+// Correct clock drift along the shortest part of the train loop.
+function cueTrain(time,blend=1){
  if(cars){
    const settings=city.params.train
    cars.getMatrixAt(0,carMatrix)
-   settings.phase=(settings.phase+1+(-184-carMatrix.elements[14])/800)%1
+   const error=(-184+time*settings.speed-carMatrix.elements[14])/800
+   settings.phase=(settings.phase+1+(error-Math.round(error))*blend)%1
  }
 }
 function pause(){
@@ -223,11 +290,12 @@ function pause(){
  sanctuary.pause()
  clearInterval(timer)
  audio?.suspend().catch(console.warn)
- keys.clear();menu.hidden=false;button.textContent='RESUME  ↗'
+ keys.clear();online?.send();menu.hidden=false;button.textContent='RESUME  ↗'
  document.exitPointerLock?.()
 }
 document.onpointerlockchange=()=>{if(!document.pointerLockElement)pause()}
 window.onblur=pause
+window.addEventListener("pagehide",()=>online?.close())
 document.onmousemove=e=>{
  if(!arrival&&!reducedMotion?.matches){
    title.point(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
@@ -239,7 +307,10 @@ document.onmousemove=e=>{
  pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.52,1.52)
  }
 }
-window.onkeyup=e=>keys.delete(e.code)
+window.onkeyup=e=>{
+ keys.delete(e.code)
+ if(driving.car)online?.send()
+}
 window.onkeydown=e=>{
  if(!menu.hidden)return
  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
@@ -255,10 +326,10 @@ window.onkeydown=e=>{
  if(e.code==='KeyF')guide.toggle(pos)
  if(e.code==='KeyR'){requestRespawn();return}
  if(driving.car){
-   if(e.code==='KeyE')driving.requestExit()
+   online.send(e.code==='KeyE'?'exit':undefined)
    return
  }
- if(e.code==='KeyE'&&pickup&&!zip.active&&!ride.active){enterVehicle();return}
+ if(e.code==='KeyE'&&pickup&&!zip.active&&!ride.active){online.send('enter',life.vehicles.indexOf(pickup));return}
  if(e.code==='KeyX'&&zip.begin(pos)){
    ride.release()
    vel.setScalar(0)
@@ -279,14 +350,6 @@ window.onkeydown=e=>{
  if(e.code==='KeyE'&&dash<=0){ride.release();mix?.dash();dash=1.3;boost=.19;vel.set(-42*Math.sin(yaw),Math.max(3,vel.y),-42*Math.cos(yaw))}
 }
 const axes=[new V(1,0,0),new V(-1,0,0),new V(0,0,1),new V(0,0,-1)]
-// Stop only outward motion. A player can still jump, slide along the edge
-// or reverse direction, even during a dash or while riding the train.
-const cityLimit=280
-function constrainEdge(axis){
- if(Math.abs(pos[axis])<cityLimit)return
- pos[axis]=Math.sign(pos[axis])*cityLimit
- if(vel[axis]*pos[axis]>0)vel[axis]=0
-}
 function samePavement(x,z){
  const y=pos.y+.6
  return Math.abs(Math.max(0,y-cast(origin.set(x,y,z),down,1.2))-pos.y)<.055
@@ -306,8 +369,8 @@ function step(dt){
  if(held('Space')&&wish.dot(dir)>0)climbing=true
  vel[a]=0
  }else pos[a]+=vel[a]*dt
- constrainEdge(a)
  }
+ constrainRunner(pos,vel)
  vel.y=climbing?18:vel.y-32*dt
  if(climbing)jumps=1
  if(vel.y>0&&cast(origin.copy(pos).setY(pos.y+1.65),up,.25+vel.y*dt)<Infinity)vel.y=0
@@ -324,7 +387,7 @@ function step(dt){
    }
  }
  // Let the remaining cars pass underneath until the player lands on the track.
- if(pos.x===cityLimit)ride.release()
+ if(pos.x>=cityEdge)ride.release()
 }
 function travelStatus(){
  if(zip.active)return 'ZIPLINE  ·  SPACE TO RELEASE'
@@ -342,7 +405,7 @@ const viewer=new V(),forward=new V()
 function updateLife(dt,pose){
  viewer.fromArray(pose.position)
  forward.fromArray(pose.target).sub(viewer).normalize()
- life.update(dt,viewer,forward,driving.incoming)
+ life.update(dt,viewer,forward,null,!!online?.state)
 }
 function frame(elapsed){
  if(!arrival){
@@ -352,6 +415,7 @@ function frame(elapsed){
    return
  }
  if(!menu.hidden)return
+ online.update(Math.min(.075,elapsed),pos)
  if(flight<duration){
    const previous=flight/duration
    flight=Math.min(duration,flight+Math.min(elapsed,.1))
@@ -370,7 +434,8 @@ function frame(elapsed){
    city.setFlightProgress(progress)
    city.setCameraPose(pose)
    if(flight===duration){
-     if(!updateTrails)cueTrain()
+     road.visible=true
+     if(!updateTrails)cueTrain(online.time)
      updateTrails=null
      document.body.classList.remove('arriving')
    }
@@ -379,6 +444,7 @@ function frame(elapsed){
  const dt=Math.min(.075,elapsed)
  const transition=respawn.advance(dt)
  if(transition.relocate){
+   online.send('reset')
    reset()
    mix?.land(14)
  }
@@ -386,15 +452,13 @@ function frame(elapsed){
    visor.style.setProperty('--cover',transition.cover)
    visor.hidden=!transition.active
  }
+ cueTrain(online.time,1-Math.exp(-dt*3))
  ride.sync(pos)
- constrainEdge('x')
- if(!driving.car)driving.advanceTraffic(dt)
+ if(ride.active&&pos.x>=cityEdge)pos.x=cityEdge
  if(driving.car){
-   if(!transition.active){
-     driving.advance(dt,pos,held)
-     if(driving.impact>5)mix?.land(Math.min(30,driving.impact))
-     if(!driving.car)onFoot()
-   }
+   const car=driving.car
+   pos.set(car.x,car.y,car.z)
+   driving.follow(dt,online.state)
  }else if(zip.active){
    dash-=dt
    zip.advance(dt,pos,vel)

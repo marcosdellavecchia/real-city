@@ -23,7 +23,9 @@ export async function loadCity(onFrame) {
   const city = engine.create({
     beforeCityRender: lighting.apply,
     params: {
-      ...params, parallax:0,
+      // Batch undeformed streets. The landing plate stretches pavement
+      // into the driving lanes if its deformation is baked into the batches.
+      ...params, plate:{...params.plate,on:false}, parallax:0,
       lights:fixedLights(params.lights,route.standardCamera,engine.lightDirection(0,0)),
       glitch:0, grainAnimate:false,
       pixelFlicker:{...params.pixelFlicker, on:false},
@@ -44,6 +46,8 @@ export async function loadCity(onFrame) {
   })
   document.body.append(city.canvas)
   await city.ready
+  // The title still uses the original contour and screen-space fade.
+  if(params.plate.on)city.set({plate:params.plate})
   window.addEventListener('resize', () => city.resize(innerWidth, innerHeight))
   city.resize(innerWidth, innerHeight)
   city.setCameraPose(route.standardCamera)

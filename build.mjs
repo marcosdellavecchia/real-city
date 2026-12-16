@@ -30,4 +30,7 @@ const html = readFileSync('index.html','utf8')
   .replaceAll('./node_modules/','./vendor/')
   .replace(/(<(?:link rel="canonical" href|meta (?:property="og:(?:url|image)"|name="twitter:image") content)=")([^"]+)"/g,
     (_, prefix, path) => prefix + new URL(path, site.origin).href + '"')
-writeFileSync('dist/index.html',html)
+const socket=process.env.CITY_SOCKET_URL
+if(socket&&!/^wss?:$/.test(new URL(socket).protocol))throw new Error('Use ws:// or wss:// for CITY_SOCKET_URL')
+writeFileSync('dist/index.html',socket?html.replace('name="city-socket" content=""',
+  'name="city-socket" content="'+new URL(socket).href+'"'):html)

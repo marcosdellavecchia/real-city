@@ -1,3 +1,4 @@
+import {insideRoad} from './perimeter.js'
 import {length,width,contact,collide,overlap,velocity} from './collisions.js'
 export {overlap} from './collisions.js'
 import * as T from 'three'
@@ -6,13 +7,13 @@ const {clamp,damp}=T.MathUtils
 const names=['Coupe','Sedan','Shuttle','Sport','Bike','Taxi','Courier']
 const height=v=>v.type===6?2.24:v.type===2?1.91:1.65
 
-export function createDriving(vehicles,solids,onCrash=()=>{}){
+export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
   // The model has raised pavements, corner islands and low stairs up to
   // 54.5 cm. Sample their height separately from walls and street furniture.
   const curb=.56
   const ground=solids.filter(m=>m.bounds.min.y<=curb&&m.bounds.max.y>.015&&!m.knockDown)
   const scenery=solids.filter(m=>m.bounds.min.y<12&&m.bounds.max.y>curb)
-  const hits=[],moving=new Set()
+  const hits=[],moving=world?.moving??new Set()
   let lateral=0,spinOut=0,kick=0,kickSide=0,cooldown=0
   const down=new T.Vector3(0,-1,0)
   let surfaces=[]
@@ -39,7 +40,8 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
     box.max.set(l,h,w)
     matrix.makeRotationY(yaw).setPosition(x,0,z)
     bounds.copy(box).applyMatrix4(matrix)
-    if(Math.max(Math.abs(bounds.min.x),Math.abs(bounds.max.x),Math.abs(bounds.min.z),Math.abs(bounds.max.z))>280)return false
+    if(!insideRoad(Math.max(Math.abs(bounds.min.x),Math.abs(bounds.max.x)),
+      Math.max(Math.abs(bounds.min.z),Math.abs(bounds.max.z))))return false
     for(const m of obstacles){
       if(m.fallen||!bounds.intersectsBox(m.bounds))continue
       const tree=m.geometry.boundsTree
@@ -75,6 +77,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
     if(car||pos.y>2.4)return null
     let best=null,min=5.5**2
     for(const v of vehicles){
+      if(v.driven)continue
       const d=(v.x-pos.x)**2+(v.z-pos.z)**2
       if(d>=min)continue
       if(!best)refresh(pos)
@@ -140,7 +143,8 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
     return {vx:c*speed+s*lateral,vz:-s*speed+c*lateral,spin:spinOut}
   }
   function react(a,b,motion,hit){
-    const other=b===car?playerVelocity():b.motion??velocity(b)
+    const driver=world?.drivers.get(b)
+    const other=b===car?playerVelocity():driver?.velocity()??b.motion??velocity(b)
     const closing=collide(a,b,motion,other,hit)
     if(!closing)return
     if(a===car){
@@ -148,6 +152,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
       readVelocity(motion)
     }
     if(b===car)readVelocity(other)
+    else if(driver)driver.receive(other,hit,closing)
     else{
       b.claimed=true
       b.waiting=false
@@ -275,7 +280,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
     const count=Math.ceil(dt*144)
     for(let i=0;i<count;i++){
       const h=dt/count
-      if(moving.size)stepTraffic(h)
+      if(!world&&moving.size)stepTraffic(h)
       const goal=brake?0:throttle<0?-11:throttle*limit
       const rate=exiting?61:brake?35:!throttle?6:throttle*speed<0?29:boost?21:14
       speed+=clamp(goal-speed,-h*rate,h*rate)
@@ -295,12 +300,17 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
         speed=slip=lateral=spinOut=0
       }
     }
-    if(moving.size)settleTraffic(dt)
+    if(!world&&moving.size)settleTraffic(dt)
     car.skidding=Math.abs(lateral)>2.8||Math.abs(spinOut)>.65||(brake&&Math.abs(speed)>8)
     const front=Math.cos(car.yaw)*length(car)*.6,side=-Math.sin(car.yaw)*length(car)*.6
     const groundY=(floor(car.x+front,car.z+side)+floor(car.x-front,car.z-side))*.5
     car.y=damp(car.y??0,groundY,26,dt)
     pos.set(car.x,car.y,car.z)
+    trackCamera(dt)
+    if(exiting&&Math.hypot(speed,lateral)<1)tryExit(pos)
+  }
+
+  function trackCamera(dt){
     boom=damp(boom,0,5,dt)
     heading=damp(heading,car.yaw,8,dt)
     lookTime-=dt
@@ -308,9 +318,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
       orbit=damp(Math.atan2(Math.sin(orbit),Math.cos(orbit)),0,4,dt)
       lift=damp(lift,0,4,dt)
     }
-    if(exiting&&Math.hypot(speed,lateral)<1)tryExit(pos)
   }
-
   function camera(rear,reduced){
     const angle=heading+orbit+(rear?Math.PI:0)
     const c=Math.cos(angle),s=Math.sin(angle)
@@ -348,6 +356,21 @@ export function createDriving(vehicles,solids,onCrash=()=>{}){
   return {
     parkedSolids,candidate,enter,leave,advance,advanceTraffic,incoming,camera,look,status,
     requestExit(){exiting=true},
+    velocity:playerVelocity,
+    receive(motion,hit,closing){
+      readVelocity(motion)
+      if(closing>2)onCrash(hit,closing)
+    },
+    // In network play the chase camera follows the server's car pose.
+    follow(dt,state){
+      speed=state.speed
+      exiting=state.exiting
+      blocked=state.blocked
+      kick*=Math.exp(-dt*8)
+      trackCamera(dt)
+    },
+    shake(strength){kick=Math.min(1,strength/18)},
+    get exiting(){return exiting},get blocked(){return blocked},
     get car(){return car},get speed(){return speed},get impact(){return impact}
   }
 }

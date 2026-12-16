@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="city-socket" content="">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Explore REAL City</title>
 <meta name="description" content="Sprint across rooftops, double-jump over neon streets, and climb skyscrapers. Explore REAL City in first person, right in your desktop browser.">
@@ -34,6 +35,15 @@ h1 img{display:block;width:clamp(124px,22vh,228px);max-width:65vw;height:auto;fi
 b{color:#c2ddff;margin:24px 0 12px}
 button{background:#86baff;color:#08112a;border:none;padding:18px 38px;font:inherit;letter-spacing:2px;margin:16px 0 0;cursor:pointer;white-space:nowrap}
 button:hover{background:white}
+.entry{display:flex;justify-content:center;align-items:stretch;gap:8px;margin-top:16px;flex-wrap:wrap}
+.entry button{margin:0}
+.entry label{display:grid;gap:3px;align-content:center;text-align:left;
+  padding:7px 15px;background:#061329ef;border:1px solid #83b8ff75;
+  font-size:10px;color:#9ecaff;letter-spacing:1.6px}
+.entry label:focus-within{border-color:#9cdeff;box-shadow:0 0 15px #308cff50}
+#player-name{width:16ch;padding:0;border:none;outline:none;color:white;caret-color:#6edeff;
+  background:none;font:600 15px monospace}
+#player-name::placeholder{color:#abc2df;font-weight:400}
 output{position:absolute;bottom:5%;left:4%;background:#071024cc;padding:14px;border-left:4px solid #86baff}
 #audio{position:absolute;right:4%;bottom:5%;color:#c7ddff;text-transform:uppercase;background:#071024cc;padding:14px;font-size:11px;pointer-events:none}
 i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:white;border-radius:50%;box-shadow:0 0 4px black}
@@ -118,7 +128,7 @@ kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;
   .cluster,.cluster:last-child{padding:0;flex-wrap:wrap;gap:10px 16px}
   .cluster+.cluster{border:0;border-top:1px solid #9ebdf342;padding-top:12px}
   main:has(details[open]) h1{display:none}
-  main:has(details[open]) button{margin-top:auto}
+  main:has(details[open]) .entry{margin-top:auto}
 }
 #driveTips{display:none}
 body.driving i{display:none}
@@ -130,10 +140,13 @@ body.driving:not(:has(main:not([hidden]))) #driveTips{
 @media(max-width:1050px){
   body.driving:not(:has(main:not([hidden]))) #driveTips{bottom:calc(5% + 56px);max-width:85vw}
 }
+#online{position:absolute;right:4%;top:5%;color:#b5d9ff;background:#06122bd9;
+  padding:10px 13px;border-left:2px solid #66edff;font-size:11px;pointer-events:none}
+body.arriving #online,body:has(main:not([hidden])) #online{display:none}
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
-<body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><output></output><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><output></output><span id="online" hidden></span><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
 <div id="driveTips">
   <span><kbd>W S</kbd> Drive / reverse</span><span><kbd>A D</kbd> Steer</span>
   <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>
@@ -150,7 +163,12 @@ body.driving:not(:has(main:not([hidden]))) #driveTips{
   </div>
 </template>
 <main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME PAUSED</b>
-<button disabled>LOADING CITY…</button>
+<div class="entry">
+  <label for="player-name">DISPLAY NAME (OPTIONAL)
+    <input id="player-name" type="text" maxlength="16" placeholder="Default" autocomplete="off" spellcheck="false">
+  </label>
+  <button disabled>LOADING CITY…</button>
+</div>
 <details open>
   <summary>CONTROLS</summary>
   <div class="controls" role="group" aria-label="Game controls">

@@ -1,0 +1,155 @@
+import {readFileSync} from 'node:fs'
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {MeshBVH,acceleratedRaycast} from 'three-mesh-bvh'
+import {createFleet,advanceFleet} from './city-life.js'
+import {createDriving} from './driving.js'
+import {insideRoad} from './perimeter.js'
+import {installSanctuary} from './sanctuary.js'
+import {controls,capacity,cleanName} from './protocol.js'
+
+export async function streets(){
+  const data=readFileSync(new URL('./city-fast.glb',import.meta.url))
+  const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer,'')
+  scene.updateMatrixWorld()
+  const solids=[]
+  scene.traverse(m=>{
+    if(!m.isMesh||/Shine/.test(m.material.name))return
+    m.bounds=new T.Box3().setFromObject(m)
+    if(m.bounds.min.y>=12)return
+    m.material.side=T.DoubleSide
+    m.geometry.boundsTree??=new MeshBVH(m.geometry)
+    m.raycast=acceleratedRaycast
+    solids.push(m)
+  })
+  installSanctuary(new T.Group(),solids)
+  return solids
+}
+
+const round=n=>Math.round(n*100)/100
+// Ten clear spots on the original rooftop, starting at the landing pose.
+function spawn(id){
+  const i=id-1
+  return new T.Vector3(-46+[0,1.2,2.4,3.6,-1.15][i%5],53.178,-264+Math.floor(i/5)*1.65)
+}
+
+export function createWorld(solids){
+  const players=new Map(),drivers=new Map(),moving=new Set(),fallen=[]
+  const {vehicles,fleet}=createFleet()
+  const physics={drivers,moving}
+  const traffic=createDriving(vehicles,solids,undefined,physics)
+  let time=0
+  advanceFleet(vehicles,fleet,0,0,[])
+  for(const solid of solids){
+    if(!/^(LightsDoubleSided|StreetLights|Railing)/.test(solid.name))continue
+    solid.fallen=false
+    solid.knockDown=(yaw,speed)=>{
+      if(solid.fallen)return
+      solid.fallen=true
+      fallen.push([solid.name,yaw,speed])
+    }
+  }
+  function join(){
+    if(players.size>=capacity)return null
+    let id=1
+    while(players.has(id))id++
+    const p={id,name:"Player "+id,pos:spawn(id),yaw:Math.PI+.09,pitch:0,flags:0,keys:0,
+      inputAt:time,credit:.5,seen:0,events:[],revision:0}
+    p.drive=createDriving(vehicles,solids,(hit,closing)=>{
+      if(p.events.length<6)p.events.push([hit,closing])
+    },physics)
+    players.set(id,p)
+    return p
+  }
+  function release(p){
+    drivers.delete(p.drive.car)
+    p.drive.leave()
+    p.keys=0
+  }
+  function leave(p){
+    release(p)
+    players.delete(p.id)
+  }
+  function input(p,msg){
+    if(msg?.action==='rename'){
+      if(typeof msg.name==='string')p.name=cleanName(msg.name)||'Player '+p.id
+      return
+    }
+    if(!msg||msg.revision!==p.revision)return
+    if(msg.action==='reset'){
+      release(p)
+      p.pos.copy(spawn(p.id))
+      p.flags=0
+      p.revision++
+      return
+    }
+    if(p.drive.car){
+      p.keys=Number.isInteger(msg.keys)?msg.keys&63:0
+      p.inputAt=time
+      if(msg.action==='exit')p.drive.requestExit()
+      return
+    }
+    // The local runner predicts jumps, wall contacts and zipline motion.
+    // Charge movement against elapsed server time, including short network stalls.
+    if(!Array.isArray(msg.pose)||msg.pose.length!==6||!msg.pose.every(Number.isFinite))return
+    const [x,y,z,yaw,pitch,flags]=msg.pose
+    const cost=Math.max(Math.hypot(x-p.pos.x,z-p.pos.z)/92,Math.abs(y-p.pos.y)/155)
+    if(cost>p.credit||!insideRoad(x,z)||y<0||y>350||Math.abs(yaw)>1e6||Math.abs(pitch)>1.6){
+      p.revision++
+      return
+    }
+    p.credit-=cost
+    p.pos.set(x,y,z)
+    p.yaw=yaw;p.pitch=pitch;p.flags=flags&7
+    if(msg.action==='enter'&&Number.isInteger(msg.vehicle)){
+      const car=vehicles[msg.vehicle]
+      if(!car||car.driven||p.drive.candidate(p.pos)!==car)return
+      p.drive.enter(car,p.pos)
+      drivers.set(car,p.drive)
+      p.flags=p.keys=0
+      p.revision++
+    }
+  }
+  function tick(dt){
+    time+=dt
+    traffic.advanceTraffic(dt)
+    const viewers=[]
+    for(const p of players.values()){
+      viewers.push(p.pos)
+      p.credit=Math.min(.5,p.credit+dt)
+      const drive=p.drive,car=drive.car
+      if(!car)continue
+      if(time-p.inputAt>.35)p.keys=16
+      drive.advance(dt,p.pos,k=>+(!!(p.keys&controls[k])))
+      if(drive.impact>5)p.bump=Math.max(p.bump||0,drive.impact)
+      if(!drive.car){
+        drivers.delete(car)
+        p.revision++
+      }
+    }
+    advanceFleet(vehicles,fleet,dt,time,viewers,(v,next)=>{
+      for(const driver of drivers.values())driver.incoming(v,next)
+    })
+  }
+  function snapshot(p){
+    const people=[]
+    for(const other of players.values()){
+      const {id,pos,yaw,pitch,flags,drive,revision}=other
+      people.push({id,name:other.name,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
+        car:vehicles.indexOf(drive.car),revision})
+    }
+    const cars=[]
+    vehicles.forEach((v,i)=>{
+      if(p.initialized&&!v.driven&&!v.claimed&&(p.pos.x-v.x)**2+(p.pos.z-v.z)**2>200**2)return
+      cars.push([i,round(v.x),round(v.y??0),round(v.z),Math.round(v.yaw*1000)/1000,
+        +!!v.claimed,+!!v.driven,+!!v.skidding,+!!v.waiting])
+    })
+    const {speed,exiting,blocked}=p.drive
+    const state={time,id:p.id,people,cars,speed,exiting,blocked,bump:p.bump,
+      crashes:p.events.splice(0),fallen:fallen.slice(p.seen)}
+    p.bump=0;p.seen=fallen.length;p.initialized=true
+    return state
+  }
+  return {join,leave,tick,input,snapshot,players,vehicles}
+}

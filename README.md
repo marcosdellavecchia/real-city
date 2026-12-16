@@ -1,10 +1,16 @@
 # REAL City
 
-Run `npm ci` and `npm start` here with Node and Python 3 installed. Open http://127.0.0.1:8090 in a desktop WebGL 2 browser.
+Use Node 22 or newer. Run `npm ci` and `npm start`, then open http://127.0.0.1:8090 in a desktop WebGL 2 browser. Enter an optional display name of up to 16 characters. Change it with Escape and Resume. The browser remembers your choice. Press Start Game to join the one shared city. Up to ten browsers can play at once. An empty city starts with its first player and resets when the last connection closes. Escape pauses only your controls. Close the tab to leave.
+
+For a LAN playtest use `HOST=0.0.0.0 npm start` and open the host computer’s LAN address on port 8090 on each device. Test the simulation and socket admission with `npm test`.
 
 ## Deployment
 
-Run `npm ci`, `npm test`, and `npm run build` with Node 22. Publish the contents of `dist/` to a static host. Vercel uses the included configuration. The game needs no backend, API keys, Python runtime in production, or checkout of the landing page.
+Run one persistent Node process for the whole city. Each process holds its own world in memory. Run `npm ci`, build with `npm run build`, and start with `node server.mjs`. Set `PORT` to listen on all interfaces. Forward HTTP and WebSocket upgrades at `/city` through the same HTTPS host. The server serves only the files under `dist/` and loads its collision mesh from the project root.
+
+For a separate static frontend, keep the existing Vercel build and set `CITY_SOCKET_URL=wss://your-game-server.example/city` at build time. Set `CITY_ORIGIN=https://your-frontend.example` on the Node host to allow that exact browser origin. Without a configured URL the game connects to its own host. A static deployment alone cannot run the simulation. Keep a single server even when scaling the frontend.
+
+The server assigns temporary player numbers, validates movement range and speed, and simulates traffic, car controls, vehicle collisions and fallen fixtures. Walking and jumping use local collision prediction. Other players on foot are nonblocking. Cosmetic effects, pedestrians and guide discoveries remain local. There are no accounts or persistent saves on the server.
 
 ## Controls
 
@@ -20,7 +26,7 @@ Audio starts on entry and pauses with the game. Press M during play to cycle thr
 
 Press E near a moving or parked vehicle to drive it. A sports car is parked on the avenue below the starting rooftop. W accelerates, S brakes and then reverses, and A/D steer. The arrow keys also work. Hold Shift to boost, Space to handbrake, or C to look behind. Move the mouse to orbit the chase camera. Press E again to stop and step out on a clear side. R returns you to the rooftop.
 
-Cars can cross low steps, sidewalks and plazas. Streetlights and railings fall on impact and stay down until the city reloads. Buildings and the outer boundary remain solid. Vehicle impacts transfer momentum according to weight, speed and contact angle. A sideways hit can spin a car into nearby traffic. Skid marks fade after a few seconds. Traffic uses five routes. Parked vehicles are solid, and moving traffic yields to the vehicle you drive. On foot you can pass through moving traffic and pedestrians. Rooftop ventilation units are solid, so you can climb onto them and jump from the fan grilles. Run `node --test *.test.js` in this directory to check the game logic.
+Cars can cross low steps, sidewalks and plazas. Streetlights and railings fall on impact and stay down until the shared city empties. Buildings and the outer boundary remain solid. Vehicle impacts transfer momentum according to weight, speed and contact angle. A sideways hit can spin a car into nearby traffic. Skid marks fade after a few seconds. Traffic uses five routes. Parked vehicles are solid, and moving traffic yields to the vehicle you drive. On foot you can pass through moving traffic and pedestrians. Rooftop ventilation units are solid, so you can climb onto them and jump from the fan grilles. Run `node --test *.test.js` in this directory to check the game logic.
 
 ## Link previews
 

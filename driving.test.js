@@ -1,3 +1,4 @@
+import {roadLimit} from './perimeter.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -46,7 +47,7 @@ test('boost, braking, reversing and steering use vehicle heading',()=>{
 })
 
 test('car stops before a thin wall and the city edge, and can reverse out',()=>{
-  for(const start of [0,250]){
+  for(const start of [0,roadLimit-30]){
     const {car,drive,pos,run}=setup(start?[]:[wall(30,0,.08,16)],start)
     drive.enter(car,pos)
     run(130,'KeyW','ShiftRight')

@@ -65,6 +65,7 @@ export function createFlightLighting(params) {
   const surfaces=Object.entries({
     facadeColor:'#495a70',groundColor:'#384658',roofColor:'#1c2939',windowColor:'#c8eaff'
   }).map(([key,end])=>[key,new Color(params[key]),new Color(end)])
+  const plate={...params.plate}
   const tint=new Color()
   let weight=0, previous=-1
   return {
@@ -81,6 +82,8 @@ export function createFlightLighting(params) {
       }
       for(const [key,start,end] of surfaces)
         palette[key]='#'+tint.lerpColors(start,end,weight).getHexString()
+      // Retire the title mask before revealing the perimeter road.
+      if(plate.on)palette.plate={...plate,fade:mix(plate.fade,0),on:weight<1}
       return palette
     },
     apply(camera,pose,hemisphere,uniforms,renderer,settings) {

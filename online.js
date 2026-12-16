@@ -1,0 +1,133 @@
+import {nameplate} from './nameplate.js'
+import * as T from 'three'
+import {createRunner} from './runner.js'
+import {capacity,controls} from './protocol.js'
+
+const clear=()=>Infinity
+const colors=[0x69eeff,0xffba65,0xbc99ff,0x4affbf,0xff84ac]
+function avatar(scene,id,vehicles){
+  const tag=nameplate(scene,id,colors[id%colors.length])
+  const body=createRunner(scene)
+  const helmet=new T.Group()
+  const shell=new T.Mesh(new T.SphereGeometry(.15,14,10),
+    new T.MeshBasicMaterial({color:0x304361}))
+  shell.scale.set(.9,1.12,1)
+  const visor=new T.Mesh(new T.BoxGeometry(.235,.054,.105),
+    new T.MeshBasicMaterial({color:colors[id%colors.length]}))
+  visor.position.z=-.095
+  helmet.add(shell,visor)
+  body.root.getObjectByName('Torso').add(helmet)
+  helmet.position.set(0,.645,-.065)
+  const pos=new T.Vector3(),velocity=new T.Vector3(),target=new T.Vector3()
+  let yaw=0
+  function draw(dt,p,eye){
+    target.set(p.x,p.y,p.z)
+    const distance=target.distanceTo(eye)
+    if(p.car>=0||distance>170||distance<.75){
+      const car=vehicles[p.car]
+      tag.update(p.name,car??target,distance,car?.type===6?2.65:2.3)
+      body.root.visible=false
+      return
+    }
+    const snap=!body.root.visible||pos.distanceToSquared(target)>15**2
+    if(snap){pos.copy(target);yaw=p.yaw}
+    const k=1-Math.exp(-dt*19)
+    velocity.subVectors(target,pos).multiplyScalar(k/Math.max(.001,dt))
+    if(Math.abs(velocity.y)<.25)velocity.y=0
+    pos.lerp(target,k)
+    yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*k
+    helmet.rotation.x=p.pitch*.65
+    tag.update(p.name,pos,distance,2.02)
+    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.flags&4)
+  }
+  function dispose(){
+    tag.dispose()
+    scene.remove(body.root)
+    const materials=new Set()
+    body.root.traverse(m=>{
+      if(m.isMesh){m.geometry.dispose();materials.add(m.material)}
+    })
+    for(const m of materials)m.dispose()
+  }
+  return {draw,dispose}
+}
+
+export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change,crash,bump,readPose}){
+  const status=document.querySelector('#online')
+  const props=new Map(solids.filter(s=>s.knockDown).map(s=>[s.name,s]))
+  const peers=new Map()
+  const endpoint=document.querySelector('meta[name="city-socket"]').content||
+    (location.protocol==='https:'?'wss://':'ws://')+location.host+'/city'
+  const socket=new WebSocket(endpoint)
+  function rename(value){
+    if(socket.readyState===1)socket.send(JSON.stringify({action:'rename',name:value}))
+  }
+  socket.onopen=()=>rename(name)
+  let state,self,last=performance.now(),sent=0,message='',until=0
+  const watchdog=setInterval(()=>{
+    if(performance.now()-last>10000)socket.close()
+    else if(self&&performance.now()-sent>1000)send()
+  },1000)
+  function send(action,vehicle){
+    if(!self||socket.readyState!==1||socket.bufferedAmount>32000)return
+    let mask=0
+    for(const key of keys)mask|=controls[key]||0
+    socket.send(JSON.stringify({revision:self.revision,pose:readPose(),keys:mask,action,vehicle}))
+    sent=performance.now()
+  }
+  socket.onclose=e=>{
+    clearInterval(watchdog)
+    for(const peer of peers.values())peer.dispose()
+    status.hidden=true
+    closed(e.code===4001)
+  }
+  socket.onmessage=e=>{
+    last=performance.now()
+    const first=!state,previous=self
+    state=JSON.parse(e.data)
+    self=state.people.find(p=>p.id===state.id)
+    for(const p of state.people){
+      if(p===self)continue
+      if(peers.has(p.id)){
+        peers.get(p.id).name=p.name
+        continue
+      }
+      peers.set(p.id,{...avatar(scene,p.id,vehicles),name:p.name})
+      if(!first){message=p.id;until=last+2200}
+    }
+    for(const [id,peer] of peers){
+      if(state.people.some(p=>p.id===id))continue
+      peer.dispose();peers.delete(id)
+      message=peer.name+' LEFT';until=last+2200
+    }
+    const label=self.name+'   /   '+state.people.length+' OF '+capacity+' ONLINE'
+    const event=typeof message==='number'?peers.get(message)?.name+' JOINED':message
+    const text=last<until?label+'   ·   '+event:label
+    if(status.textContent!==text)status.textContent=text
+    status.hidden=false
+    for(const [name,yaw,speed] of state.fallen)props.get(name)?.knockDown(yaw,speed)
+    for(const args of state.crashes)crash(...args)
+    if(state.bump)bump(state.bump)
+    for(const [id,x,y,z,yaw,claimed,driven,skidding,waiting] of state.cars){
+      const v=vehicles[id]
+      v.goal={x,y,z,yaw}
+      if(first||v.driven!==!!driven||Math.hypot(x-v.x,z-v.z)>8)Object.assign(v,v.goal)
+      v.claimed=!!claimed;v.driven=!!driven;v.skidding=!!skidding;v.waiting=!!waiting
+    }
+    if(first)ready(self)
+    else if(self.revision!==previous.revision)change(self)
+  }
+  function update(dt,pos){
+    if(!state)return
+    if(performance.now()-sent>=45)send()
+    const k=1-Math.exp(-dt*24)
+    for(const v of vehicles){
+      const g=v.goal
+      if(!g)continue
+      v.x+=(g.x-v.x)*k;v.y+=(g.y-v.y)*k;v.z+=(g.z-v.z)*k
+      v.yaw+=Math.atan2(Math.sin(g.yaw-v.yaw),Math.cos(g.yaw-v.yaw))*k
+    }
+    for(const p of state.people)peers.get(p.id)?.draw(dt,p,pos)
+  }
+  return {update,send,rename,get state(){return state},get time(){return state.time+Math.min(.15,(performance.now()-last)/1000)},close(){socket.close()}}
+}

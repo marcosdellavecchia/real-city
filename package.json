@@ -5,10 +5,11 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test *.test.js",
-    "start": "npm run build && python3 -m http.server 8090 --bind 127.0.0.1 --directory dist"
+    "start": "npm run build && node server.mjs"
   },
   "dependencies": {
     "three": "^0.170.0",
-    "three-mesh-bvh": "^0.8.3"
+    "three-mesh-bvh": "^0.8.3",
+    "ws": "^8.22.0"
   }
 }

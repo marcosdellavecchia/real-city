@@ -96,3 +96,15 @@ test('trails only appear at speed and are removed on arrival',()=>{
   advance(1)
   assert.equal(scene.children.length,0)
 })
+
+test('the landing edge fade clears before the perimeter road appears',()=>{
+  const params=mergeColorState(json('landing-look-fast'),json('landing-midnight').setup).params
+  const flight=createFlightLighting(params)
+  assert.ok(params.plate.on&&params.plate.fade>0)
+  const middle=flight.setProgress(.6)
+  assert.ok(middle.plate.on&&middle.plate.fade<params.plate.fade)
+  Object.assign(params,middle)
+  const end=flight.setProgress(1)
+  assert.equal(end.plate.fade,0)
+  assert.equal(end.plate.on,false)
+})
