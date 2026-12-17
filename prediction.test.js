@@ -101,3 +101,20 @@ test('uneven input delivery keeps straight-line motion close to the speedometer'
     if(i>36)assert.ok(Math.abs((car.x-x)*60-prediction.speed)<1)
   }
 })
+
+test('a half-second snapshot outage does not teleport the car on recovery',()=>{
+  const {w,p,car}=setup(),prediction=createPrediction([])
+  let packet=w.snapshot(p),received=0
+  for(let i=0;i<=166;i++){
+    const now=i/60
+    if(i)w.tick(1/60)
+    if(i%3===0){
+      w.input(p,{revision:1,keys:1,seq:prediction.record(now,1)})
+      if(i<78||i>=108){packet=w.snapshot(p);received=now}
+    }
+    const x=car.x
+    prediction.update(now,received,car,packet)
+    assert.ok(car.x-x<.8,'excessive movement on frame '+i)
+  }
+  assert.ok(Math.abs(car.x-p.drive.car.x)<.05)
+})

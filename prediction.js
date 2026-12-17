@@ -7,12 +7,13 @@ import {controls} from './protocol.js'
 export function createPrediction(solids){
   const sim=createDriving([],solids,undefined,{preview:true})
   const pos=new Vector3(),history=[]
-  let offset,seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
+  let recovering=false,frameTime,offset,seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
   const held=key=>+(!!(mask&controls[key]))
   function reset(){
     sim.leave()
     offset=shadow=previous=undefined
     history.length=0
+    recovering=false
     dx=dz=dyaw=0
   }
   function record(time,keys,action){
@@ -36,8 +37,12 @@ export function createPrediction(solids){
   function update(now,received,car,state){
     const base=state.drive
     const end=Math.min(now,received+.35)
-    const dt=end-cursor
+    // When packets resume after the prediction limit, the simulation clock
+    // catches up all at once. Only advance the displayed pose by one frame.
+    const dt=now-frameTime
+    frameTime=now
     const continuous=shadow&&dt>=0&&dt<.35
+    if(continuous&&end-cursor>dt+.001)recovering=true
     if(!shadow){
       shadow={type:car.type,...base}
       sim.enter(shadow,pos)
@@ -45,7 +50,7 @@ export function createPrediction(solids){
     if(continuous){
       // Integrate this frame before measuring correction error. Smoothing
       // the entire displacement here would also delay steering and throttle.
-      replay(end,previous.ack)
+      replay(Math.min(end,cursor+dt),previous.ack)
     }
     if(base!==previous||!continuous){
       const x=shadow.x,z=shadow.z,yaw=shadow.yaw
@@ -71,10 +76,13 @@ export function createPrediction(solids){
       dx+=x-shadow.x
       dz+=z-shadow.z
       dyaw+=yaw-shadow.yaw
-      if(!continuous||state.bump||state.crashes?.length||Math.hypot(dx,dz)>4||Math.abs(dyaw)>.65)dx=dz=dyaw=0
+      if(!continuous||state.bump||state.crashes?.length||Math.hypot(dx,dz)>(recovering?8:4)||Math.abs(dyaw)>.65)dx=dz=dyaw=0
       previous=base
     }
-    const decay=continuous?Math.exp(-dt*16):0
+    const error=Math.hypot(dx,dz)
+    if(error<.25)recovering=false
+    let decay=continuous?Math.exp(-dt*16):0
+    if(recovering)decay=Math.max(decay,1-dt*12/error)
     dx*=decay
     dz*=decay
     dyaw*=decay
