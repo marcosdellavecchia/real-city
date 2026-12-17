@@ -1,3 +1,4 @@
+import {stageAudio} from './stage-audio.js'
 import {createFoley} from './foley.js'
 
 // Night Transit — 120 BPM, 48 bars. The low D pulse stays under the changing
@@ -21,7 +22,8 @@ export function createMix(ctx) {
     node.connect(destination)
     return node
   }
-  const music = bus(.65), effects = bus(.8)
+  const soundtrack=bus(.65),music=bus(1,soundtrack),effects=bus(.8)
+  const party=stageAudio(ctx,music,effects)
   const {play,engine,ready}=createFoley(ctx,effects)
   let foot=1,nextImpact=0,nextMetal=0
   const buffer = ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
@@ -189,6 +191,7 @@ export function createMix(ctx) {
 
   let next=ctx.currentTime+.04, tick=0
   return {
+    party,
     schedule(until=ctx.currentTime+.3){
       if(next<ctx.currentTime)next=ctx.currentTime+.01
       while(next<until){
@@ -201,7 +204,7 @@ export function createMix(ctx) {
       master.gain.setTargetAtTime(open ? .18 : .65,ctx.currentTime,.08)
     },
     mute(mode){
-      music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
+      soundtrack.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
       effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)
     },
     crash(force,scrape){

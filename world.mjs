@@ -1,3 +1,4 @@
+import {partyColliders} from './party.js'
 import {cleanSuit} from './suits.js'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
@@ -25,6 +26,7 @@ export async function streets(){
     solids.push(m)
   })
   installSanctuary(new T.Group(),solids)
+  partyColliders(solids)
   return solids
 }
 

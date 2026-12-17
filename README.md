@@ -12,6 +12,14 @@ For a separate static frontend, keep the existing Vercel build and set `CITY_SOC
 
 The server assigns temporary player numbers, validates movement range and speed, and simulates traffic, car controls, vehicle collisions and fallen fixtures. Walking and jumping use local collision prediction. Other players on foot are nonblocking. Cosmetic effects, pedestrians and guide discoveries remain local. There are no accounts or persistent saves on the server.
 
+## Referral Beta Launch Party
+
+Look left from the starting rooftop for the floating REAL logo. The party is across the avenue at street level. Dance on the luminous floor with **B** then **4** to unlock Founders Violet. Select it under **Esc → Customize suit**. This cosmetic unlock is saved in the current browser. It is independent of the referral program.
+
+Press **E** at the Bring Your Crew terminal to open the [REAL referral dashboard](https://app.real.xyz/rewards) in a separate tab. The 128 BPM stage edit of “EDM Detection Mode” by Kevin MacLeod follows the multiplayer clock. The stage speakers stay audible nearby in **FX only** mode. **Muted** silences them. See [audio credits](SOUND-CREDITS.md).
+
+Set `partyEnabled` to `false` in `party.js` and redeploy both the frontend and multiplayer server to remove the venue and its collision geometry. The city model stays unchanged and unlocked suits remain available.
+
 ## Chat and emotes
 
 Press **T** or **Enter** to chat with everyone connected. Enter sends a message of up to 160 characters and Escape cancels. Open chat again to scroll through the last 50 lines received in this tab. Chat is public within the city. New arrivals do not receive past messages.

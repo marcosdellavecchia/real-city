@@ -1,6 +1,6 @@
 import {createCable,createGrapple} from './grapple.js'
 import {createSocial} from './social.js'
-import {cleanName} from './protocol.js'
+import {cleanName,gestureDuration} from './protocol.js'
 import {connectCity} from './online.js'
 import {cityEdge,constrainRunner,perimeterRoad} from './perimeter.js'
 import {createImpact} from './impact.js'
@@ -10,6 +10,7 @@ import {createDriving} from './driving.js'
 import {createRespawn} from './respawn.js'
 import {installDistricts,installSigns,exploration} from './districts.js'
 import {installSanctuary} from './sanctuary.js'
+import {partyEnabled,installParty,partyColliders,atTerminal,onFloor,referralURL} from './party.js'
 import {outfitPicker} from './suits.js'
 import {createRunner} from './runner.js'
 import {installCrossings} from './traversal.js'
@@ -60,11 +61,14 @@ landmarks.visible=false
 city.scene.add(landmarks)
 const districtSolids=[]
 const districts=installDistricts(landmarks,districtSolids,(x,z)=>300-cast(new V(x,300,z),down,310))
-const sanctuarySolids=[]
-const sanctuary=installSanctuary(landmarks,sanctuarySolids)
-streetSolids.push(...sanctuarySolids)
+const venueSolids=[]
+const sanctuary=installSanctuary(landmarks,venueSolids)
+const party=partyEnabled?installParty(landmarks):null
+document.querySelector('.stage-credit').hidden=!partyEnabled
+partyColliders(venueSolids)
+streetSolids.push(...venueSolids)
 const life=installCityLife(city.scene,solids,districts.sites)
-solids.push(...districtSolids,...sanctuarySolids)
+solids.push(...districtSolids,...venueSolids)
 installSigns(landmarks,solids,districts.sites)
 const districtPanel=document.querySelector('#district')
 const guide=exploration(districts.sites,districtPanel,showDiscovery)
@@ -107,7 +111,9 @@ function detach(){
  cable.update(null,null)
 }
 const runner=createRunner(city.scene)
-const suit=outfitPicker(document.querySelector('#outfit'),runner)
+const wardrobe=outfitPicker(document.querySelector('#outfit'),runner)
+const suit=wardrobe.value
+let unlockUntil=0
 const probe=new V(), direction=new V()
 function handClearance(wrist){
  probe.set(wrist.x,wrist.y,0).applyAxisAngle(up,yaw).add(pos)
@@ -195,6 +201,7 @@ function updateSound(){
    distance=d
    pan=(offset.x*Math.cos(yaw)-offset.z*Math.sin(yaw))/Math.max(15,d)
  }
+ if(party)mix.party(online.time,eye,yaw)
  mix.traffic(...life.trafficSound(eye,yaw))
  mix.drive(driving.car?driving.speed:null,held('Space')||driving.car?.skidding,
    held('KeyW')||held('ArrowUp')||held('KeyS')||held('ArrowDown'),driving.car?.type)
@@ -406,6 +413,11 @@ window.onkeydown=e=>{
    online.send(e.code==='KeyE'?'exit':undefined)
    return
  }
+ if(party&&e.code==='KeyE'&&atTerminal(pos)){
+   openMenu()
+   window.open(referralURL,'_blank','noopener,noreferrer')
+   return
+ }
  if(grapple.anchor&&(e.code==='KeyE'||e.code==='Space'))detach()
  if(e.code==='KeyE'&&pickup&&!ride.active){online.send('enter',life.vehicles.indexOf(pickup));return}
  if(ride.active&&e.code==='Space'){
@@ -458,6 +470,9 @@ function step(dt){
  if(pos.x>=cityEdge)ride.release()
 }
 function travelStatus(){
+ if(party&&atTerminal(pos))return 'E  /  OPEN REAL REFERRALS  ↗'
+ if(performance.now()<unlockUntil)return 'FOUNDERS VIOLET UNLOCKED  ·  ESC / CUSTOMIZE SUIT'
+ if(party&&onFloor(pos))return wardrobe.earned?'REAL  /  REFERRAL BETA  ·  LIVE':'B THEN 4  /  DANCE TO UNLOCK PARTY SUIT'
  if(grapple.anchor)return 'RELEASE TO DETACH'
  if(performance.now()<missUntil)return 'AIM AT A CLOSER ROOF OR WALL'
  if(ride.active)return pos.x>245?'APPROACHING CITY EDGE':'SKYRAIL  ·  SPACE TO JUMP'
@@ -473,6 +488,15 @@ function updateLife(dt,pose){
  viewer.fromArray(pose.position)
  forward.fromArray(pose.target).sub(viewer).normalize()
  life.update(dt,viewer,forward,null,!!online?.state,road.visible)
+ if(party&&online?.state){
+   const time=online.time
+   party(time,viewer,online.state.people,pos,!!reducedMotion?.matches)
+   if(!wardrobe.earned&&!driving.car&&onFloor(pos)&&online.gesture?.name==='Dance'&&time-online.gesture.start<gestureDuration){
+     wardrobe.unlock()
+     mix?.discover(false)
+     unlockUntil=performance.now()+6500
+   }
+ }
 }
 function frame(elapsed){
  if(!arrival){

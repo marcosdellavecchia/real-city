@@ -9,7 +9,7 @@ import {cleanSuit,palette} from './suits.js'
 test('suit selections are validated and shared with current and later players',()=>{
   const w=createWorld([]),a=w.join(),b=w.join()
   const look=viewer=>w.snapshot(viewer).people.find(p=>p.id===a.id).suit
-  for(const invalid of [null,-1,30,1.2,'5',{}])assert.equal(cleanSuit(invalid),0)
+  for(const invalid of [null,-1,36,1.2,'5',{}])assert.equal(cleanSuit(invalid),0)
   w.input(a,{action:'rename',name:'Alex',suit:29})
   assert.equal(look(b),29)
   assert.equal(look(w.join()),29)
@@ -18,7 +18,7 @@ test('suit selections are validated and shared with current and later players',(
   w.input(a,{action:'rename',suit:3})
   assert.equal(look(b),3)
   assert.equal(a.name,'Echo')
-  assert.equal(new Set(Array.from({length:30},(_,i)=>JSON.stringify(palette(i)))).size,30)
+  assert.equal(new Set(Array.from({length:36},(_,i)=>JSON.stringify(palette(i)))).size,36)
 })
 
 test('changing suits preserves baked shading, meshes and glove morphs',()=>{
