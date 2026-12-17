@@ -1,3 +1,5 @@
+import {cityEdge} from './perimeter.js'
+import {routes,lane} from './routes.js'
 import {overlap} from './collisions.js'
 import {commuters,crowdMeshes} from './crowd.js'
 import {airTraffic} from './air-traffic.js'
@@ -34,32 +36,14 @@ export function model(draw) {
 const steel=0x708caa, dark=0x101827
 const ice=new T.Color(2.8,4.3,5)
 
-// Opposing lanes join in a continuous turnaround at each end. Cars slow
-// down on the approach, and keep their relative spacing over the full lap.
+// Street paint, lights and pedestrians still follow the original avenues.
 export const avenues=[
-  {west:-151,east:207,z:-238,count:20,speed:14,types:[0,3,5,1,4]},
-  {west:-68,east:263,z:266,count:18,speed:13,types:[3,2,0,5,6,1]},
-  {west:-128,east:-68,z:-99,count:7,speed:9,types:[4,4,0,2]},
-  {west:-78,east:-7,z:-47,count:8,speed:10,types:[6,0,4,1]},
-  {west:208,east:268,z:-43,count:7,speed:8,types:[5,6,5,0]}
+  {west:-151,east:207,z:-238},
+  {west:-68,east:263,z:266},
+  {west:-128,east:-68,z:-99},
+  {west:-78,east:-7,z:-47},
+  {west:208,east:268,z:-43}
 ]
-const radius=4.8, cornerSpeed=5, ramp=1.4
-export function lane(road,phase){
-  const speed=road.speed??14
-  const length=road.east-road.west
-  const rampDistance=(speed+cornerSpeed)*ramp/2
-  const straight=2*ramp+(length-2*rampDistance)/speed
-  const half=straight+Math.PI*radius/cornerSpeed
-  const time=T.MathUtils.euclideanModulo(phase,1)*2*half
-  const sign=time<half?1:-1, t=time%half
-  const start=sign===1?road.west:road.east
-  const accel=s=>cornerSpeed*s+(speed-cornerSpeed)*s*s/(2*ramp)
-  const distance=t<ramp?accel(t):t<straight-ramp?rampDistance+(t-ramp)*speed:
-    length-accel(Math.max(0,straight-t))
-  const turn=Math.max(0,t-straight)*cornerSpeed/radius
-  return {x:start+sign*(distance+radius*Math.sin(turn)),
-    z:road.z-sign*radius*Math.cos(turn), yaw:(sign===1?0:-Math.PI)-turn,period:2*half}
-}
 
 function markings(){
   return model(box=>{
@@ -213,7 +197,7 @@ export function installCityLife(scene,solids,sites=[]){
     return d
   }
   const dynamic=[...bodies,distant,glow,shadows]
-  function update(dt,camera,direction,incoming,online=false){
+  function update(dt,camera,direction,incoming,online=false,ringVisible=true){
     eye=camera
     forward=direction
     time+=dt
@@ -230,6 +214,11 @@ export function installCityLife(scene,solids,sites=[]){
     if(!online)advanceFleet(vehicles,fleet,dt,time,eye?[eye]:[],incoming)
     vehicles.forEach(car=>{
       const {x,z,yaw,type,y=0}=car
+      // The landing camera hides the perimeter mesh until touchdown.
+      if(!ringVisible&&Math.max(Math.abs(x),Math.abs(z))>cityEdge){
+        car.near=false
+        return
+      }
       let tilt=0,roll=0
       if(car.jolt){
         const j=car.jolt
@@ -294,13 +283,19 @@ export function installCityLife(scene,solids,sites=[]){
 }
 
 export function createFleet(){
-  const fleet=avenues.flatMap(road=>Array.from({length:road.count},(_,i)=>({
-    road,delay:0,type:road.types[i%road.types.length],
-    phase:(i+.1*Math.sin(i*5))/road.count,period:lane(road,0).period
-  })))
+  // Vehicle indices identify the same model on the host and every client.
+  const types=[[20,[0,3,5,1,4]],[18,[3,2,0,5,6,1]],[7,[4,4,0,2]],[8,[6,0,4,1]],[7,[5,6,5,0]]]
+    .flatMap(([count,models])=>Array.from({length:count},(_,i)=>models[i%models.length]))
+  const fleet=[]
+  for(const road of routes){
+    for(let i=0;i<road.count;i++){
+      const phase=(i+.16*Math.sin(i*5)+.37*(road.count%3))/road.count
+      fleet.push({road,phase,period:road.period,delay:0,type:types[fleet.length]})
+    }
+  }
   // Stationary pickups share the moving vehicles' geometry and draw calls.
   const parked=[[-46,-245.14,3,0],[-130,-231,4],[-123,-231,4],[32,-245.14,5],[39,-245.14,3],
-    [120,273.14,3],[127,273.14,0],[-101,-106,4],[-35,-39.86,6],[220,-35.86,5],[227,-35.86,5],
+    [120,273.14,3],[127,273.14,0],[-101,-106,4],[-35,-39.86,6],[234,-35.86,5],[227,-35.86,5],
     [-128,164,3],[-135,164,0],[-215,-186,4],[-211,-186,4],[158,-68,5],[165,-68,6]]
     .map(([x,z,type,yaw=Math.PI])=>({x,z,type,yaw}))
   const vehicles=[...fleet,...parked]

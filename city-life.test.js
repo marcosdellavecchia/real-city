@@ -4,23 +4,25 @@ import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {avenues,installCityLife,lane} from './city-life.js'
+import {installCityLife} from './city-life.js'
+import {routes,lane} from './routes.js'
 
 test('traffic turns continuously and keeps its spacing for a complete lap',()=>{
-  for(const road of avenues){
-    const period=lane(road,0).period
+  for(const road of routes){
+    const period=road.period
     let last=lane(road,0)
     for(let i=1;i<=1200;i++){
       const phase=i/1200
       const point=lane(road,phase)
-      assert.ok(Math.hypot(point.x-last.x,point.z-last.z)<=14*period/1200+.001)
-      assert.ok(Math.abs(point.z-road.z)<=4.801)
+      assert.ok(Math.hypot(point.x-last.x,point.z-last.z)<=road.speed*period/1200+.001)
+      assert.ok(Math.cos(point.yaw-last.yaw)>.98)
       last=point
     }
     assert.deepEqual(last,lane(road,0))
   }
   const life=installCityLife(new T.Scene(),[])
-  for(let t=0;t<70;t+=.25){
+  const lap=Math.max(...routes.map(r=>r.period))
+  for(let t=0;t<lap;t+=.25){
     life.update(.25)
     for(const [i,a] of life.fleet.entries())for(const b of life.fleet.slice(i+1))
       assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>6)
@@ -104,6 +106,10 @@ test('nearby models replace distant silhouettes without changing traffic or spat
   update(0,far)
   assert.deepEqual(trafficSound(eye,0),sound)
   assert.equal(world.getObjectByName('Distant traffic').count,fleet.length+life.parked.length)
+  update(0,far,null,null,false,false)
+  const visible=life.vehicles.filter(car=>Math.max(Math.abs(car.x),Math.abs(car.z))<=280)
+  assert.ok(visible.length<life.vehicles.length)
+  assert.equal(world.getObjectByName('Distant traffic').count,visible.length)
   assert.equal(world.getObjectByName('Traffic light trails').visible,false)
   assert.equal(world.getObjectByName('Walking legs').count,0)
   update(0,far,new T.Vector3(0,0,-1))
@@ -115,4 +121,39 @@ test('nearby models replace distant silhouettes without changing traffic or spat
     assert.ok(mesh.count<=mesh.instanceMatrix.count)
     assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
   }
+})
+
+test('connected routes clear the original city, parked vehicles and perimeter rail',async()=>{
+  const {streets}=await import('./world.mjs')
+  const {insideRoad,cityEdge}=await import('./perimeter.js')
+  const {overlap}=await import('./collisions.js')
+  const {createFleet}=await import('./city-life.js')
+  const {parked}=createFleet()
+  const solids=(await streets()).filter(m=>m.bounds.min.y<2.24&&m.bounds.max.y>.56)
+    .map(m=>({mesh:m,inverse:m.matrixWorld.clone().invert()}))
+  // Sweep the largest vehicle footprint with a little extra clearance.
+  const box=new T.Box3(new T.Vector3(-2.28,.56,-1.12),new T.Vector3(2.28,2.24,1.12))
+  const matrix=new T.Matrix4(),local=new T.Matrix4(),bounds=new T.Box3()
+  let links=0
+  for(const road of routes){
+    let enters=false,exits=false
+    for(let t=0;t<road.period;t+=.025){
+      const p=lane(road,t/road.period)
+      const edge=Math.max(Math.abs(p.x),Math.abs(p.z))
+      if(edge<cityEdge-10)enters=true
+      if(edge>cityEdge+2)exits=true
+      matrix.makeRotationY(p.yaw).setPosition(p.x,0,p.z)
+      bounds.copy(box).applyMatrix4(matrix)
+      assert.ok(insideRoad(Math.max(-bounds.min.x,bounds.max.x),Math.max(-bounds.min.z,bounds.max.z)))
+      assert.ok(!parked.some(v=>overlap(p,v)))
+      for(const {mesh,inverse} of solids){
+        if(!bounds.intersectsBox(mesh.bounds))continue
+        assert.ok(mesh.geometry.boundsTree&&!mesh.geometry.boundsTree.intersectsBox(box,
+          local.multiplyMatrices(inverse,matrix)),mesh.name)
+      }
+    }
+    assert.ok(exits)
+    if(enters)links++
+  }
+  assert.ok(links>=5)
 })

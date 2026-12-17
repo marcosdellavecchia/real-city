@@ -439,7 +439,7 @@ const viewer=new V(),forward=new V()
 function updateLife(dt,pose){
  viewer.fromArray(pose.position)
  forward.fromArray(pose.target).sub(viewer).normalize()
- life.update(dt,viewer,forward,null,!!online?.state)
+ life.update(dt,viewer,forward,null,!!online?.state,road.visible)
 }
 function frame(elapsed){
  if(!arrival){
