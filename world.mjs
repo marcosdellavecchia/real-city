@@ -8,7 +8,7 @@ import {createFleet,advanceFleet} from './city-life.js'
 import {createDriving} from './driving.js'
 import {insideRoad} from './perimeter.js'
 import {installSanctuary} from './sanctuary.js'
-import {controls,capacity,cleanName,cleanChat,emotes,gestureDuration} from './protocol.js'
+import {grappleRange,controls,capacity,cleanName,cleanChat,emotes,gestureDuration} from './protocol.js'
 
 export async function streets(){
   const data=readFileSync(new URL('./city-fast.glb',import.meta.url))
@@ -105,6 +105,7 @@ export function createWorld(solids){
     if(!msg||msg.revision!==p.revision)return
     if(msg.action==='reset'){
       release(p)
+      p.anchor=undefined
       p.gesture=null
       p.pos.copy(spawn(p.id))
       p.flags=0
@@ -118,7 +119,7 @@ export function createWorld(solids){
       if(msg.action==='exit')p.drive.requestExit()
       return
     }
-    // The local runner predicts jumps, wall contacts and zipline motion.
+    // The local runner predicts jumps, wall contacts and grapple motion.
     // Charge movement against elapsed server time, including short network stalls.
     if(!Array.isArray(msg.pose)||msg.pose.length!==6||!msg.pose.every(Number.isFinite))return
     const [x,y,z,yaw,pitch,flags]=msg.pose
@@ -128,11 +129,15 @@ export function createWorld(solids){
       return
     }
     p.credit-=cost
+    const a=msg.anchor
+    p.anchor=Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&
+      Math.hypot(a[0]-x,a[1]-y,a[2]-z)<=grappleRange+3?a:undefined
     p.pos.set(x,y,z)
-    p.yaw=yaw;p.pitch=pitch;p.flags=flags&7
+    p.yaw=yaw;p.pitch=pitch;p.flags=flags&3
     if(msg.action==='enter'&&Number.isInteger(msg.vehicle)){
       const car=vehicles[msg.vehicle]
       if(!car||car.driven||p.drive.candidate(p.pos)!==car)return
+      p.anchor=undefined
       p.drive.enter(car,p.pos)
       drivers.set(car,p.drive)
       p.ack=0
@@ -167,7 +172,7 @@ export function createWorld(solids){
     for(const other of players.values()){
       const {id,pos,yaw,pitch,flags,drive,revision}=other
       const gesture=other.gesture
-      people.push({id,gesture:gesture&&time-gesture.start<gestureDuration?gesture:undefined,name:other.name,suit:other.suit,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
+      people.push({id,anchor:other.anchor,gesture:gesture&&time-gesture.start<gestureDuration?gesture:undefined,name:other.name,suit:other.suit,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
         car:vehicles.indexOf(drive.car),revision})
     }
     const cars=[]

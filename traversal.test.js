@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {crossings,installCrossings,lines,createZip} from './traversal.js'
+import {createGrapple} from './grapple.js'
+import {crossings,installCrossings} from './traversal.js'
 
 test('glass skybridges support both lanes along their entire slope',()=>{
   const scene=new T.Scene(),solids=[]
@@ -21,27 +22,13 @@ test('glass skybridges support both lanes along their entire slope',()=>{
   }
 })
 
-test('all powered ziplines accept either direction, ease in and allow early release',()=>{
-  const zip=createZip(),vel=new T.Vector3()
-  assert.equal(zip.begin(new T.Vector3()),false)
-  assert.equal(lines.length,6)
-  for(const pair of lines)for(const i of [0,1]){
-    const pos=pair[i].clone()
-    pos.x+=1
-    assert.ok(zip.begin(pos))
-    assert.equal(zip.begin(pos),false)
-    let frames=0
-    while(zip.active&&frames++<300){
-      const prev=pos.clone()
-      zip.advance(1/60,pos,vel)
-      assert.ok(pos.distanceTo(prev)<.72)
-    }
-    assert.ok(!zip.active)
-    assert.ok(pos.distanceTo(pair[1-i])<.13)
-    assert.equal(vel.length(),0)
-    assert.ok(zip.begin(pos))
-    for(let j=0;j<60;j++)zip.advance(1/60,pos,vel)
-    zip.release()
-    assert.ok(!zip.active&&vel.length()>30&&!zip.nearby(pos))
-  }
+test('the Skyrail boarding platform supports a grapple landing from the starting roof',()=>{
+  const scene=new T.Scene(),solids=[]
+  installCrossings(scene,solids)
+  const grapple=createGrapple(solids)
+  assert.ok(grapple.fire(new T.Vector3(-46,54.83,-260),new T.Vector3(-46,81.78,-174.7)))
+  assert.ok(Math.abs(grapple.anchor[1]-82)<.01)
+  const ray=new T.Raycaster(new T.Vector3(-46,85,-172.45),new T.Vector3(0,-1,0))
+  const platform=ray.intersectObjects(solids,false)[0]
+  assert.ok(platform&&Math.abs(platform.point.y-82)<.01)
 })

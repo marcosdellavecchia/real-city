@@ -1,3 +1,4 @@
+import {createCable} from './grapple.js'
 import {palette} from './suits.js'
 import {createPrediction} from './prediction.js'
 import {nameplate} from './nameplate.js'
@@ -9,6 +10,7 @@ const clear=()=>Infinity
 function avatar(scene,id,vehicles){
   const tag=nameplate(scene,id)
   const body=createRunner(scene)
+  const cable=createCable(scene)
   const helmet=new T.Group()
   const shell=new T.Mesh(new T.SphereGeometry(.15,14,10),
     new T.MeshBasicMaterial({color:0x304361}))
@@ -35,6 +37,7 @@ function avatar(scene,id,vehicles){
     if(p.car>=0||distance>170||distance<.75){
       const car=vehicles[p.car]
       tag.update(p.gesture?p.name+' · '+p.gesture.name:p.name,car??target,distance,car?.type===6?2.65:2.3)
+      cable.update(null,null)
       body.root.visible=false
       return
     }
@@ -47,9 +50,11 @@ function avatar(scene,id,vehicles){
     yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*k
     helmet.rotation.x=p.pitch*.65
     tag.update(p.name,pos,distance,2.02)
-    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.flags&4,p.gesture,time)
+    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.gesture,time,!!p.anchor)
+    cable.update(body.wrist,p.anchor)
   }
   function dispose(){
+    cable.dispose()
     tag.dispose()
     scene.remove(body.root)
     const materials=new Set()
@@ -61,7 +66,7 @@ function avatar(scene,id,vehicles){
   return {draw,dispose,say:tag.say}
 }
 
-export function connectCity({scene,vehicles,solids,keys,name,suit,ready,closed,change,crash,bump,readPose,receive,menuOpen}){
+export function connectCity({scene,vehicles,solids,keys,name,suit,ready,closed,change,crash,bump,readPose,readAnchor,receive,menuOpen}){
   const status=document.querySelector('#online')
   const props=new Map(solids.filter(s=>s.knockDown).map(s=>[s.name,s]))
   const peers=new Map()
@@ -98,7 +103,7 @@ export function connectCity({scene,vehicles,solids,keys,name,suit,ready,closed,c
     else for(const key of keys)mask|=controls[key]||0
     sent=performance.now()
     const seq=self.car>=0?prediction.record(sent/1000,mask,action):undefined
-    socket.send(JSON.stringify({revision:self.revision,pose:readPose(),keys:mask,action,vehicle,seq}))
+    socket.send(JSON.stringify({revision:self.revision,pose:readPose(),anchor:readAnchor?.()??undefined,keys:mask,action,vehicle,seq}))
   }
   socket.onclose=e=>{
     clearInterval(watchdog)

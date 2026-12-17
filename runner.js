@@ -173,25 +173,25 @@ export function createRunner(scene){
   const localVel=new V(),up=new V(0,1,0)
   const motion={step:false,eyeY:0}
   let time,phase,run,drive,air,climb,dash,previousY,impact,landingAge
-  let lateral,forward,turn,lastYaw,rise,lead,hang
+  let lateral,forward,turn,lastYaw,rise,lead,reel
   function reset(){
     time=phase=run=drive=air=climb=dash=impact=previousY=0
-    lateral=forward=turn=rise=landingAge=hang=0
+    lateral=forward=turn=rise=landingAge=reel=0
     lastYaw=undefined
     lead=1
     motion.eyeY=0
     motion.step=false
   }
   reset()
-  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,zipping=false,gesture=null,serverTime=0){
+  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,gesture=null,serverTime=0,grappling=false){
     root.visible=true
     root.position.copy(pos)
     root.rotation.y=yaw
     time+=dt
     localVel.copy(velocity).applyAxisAngle(up,-yaw)
     const speed=Math.hypot(localVel.x,localVel.z)
-    hang=damp(hang,zipping?1:0,16,dt)
-    const grounded=!zipping&&!climbing&&velocity.y===0
+    reel=damp(reel,grappling?1:0,20,dt)
+    const grounded=!grappling&&!climbing&&velocity.y===0
     // Let the knees compress over the first 80 ms of contact, then rebound.
     if(grounded&&previousY< -4){
       impact=Math.min(1,-previousY/22)
@@ -221,10 +221,10 @@ export function createRunner(scene){
       Math.floor((oldPhase-1.28)/Math.PI)!==Math.floor((phase-1.28)/Math.PI)
     const breath=.006*Math.sin(time*2.4)+.002*Math.sin(time*4.8-.6)
     // Both perspectives use the same server clock. Climbing, landing
-    // and zipline poses keep control of the hands during traversal.
+    // and grapple poses keep control of the hands during traversal.
     const age=gesture?serverTime-gesture.start:0
     const blend=T.MathUtils.smoothstep(age,0,.28)*(1-T.MathUtils.smoothstep(age,gestureDuration-.34,gestureDuration))
-      *(1-Math.max(climb,air,dash,crouch,hang))
+      *(1-Math.max(climb,air,dash,crouch,reel))
     const action=gesture?.name
     const dance=action==='Dance'?blend*(1-run):0
     const beat=Math.sin(age*8)
@@ -277,7 +277,6 @@ export function createRunner(scene){
         -.29+.13*Math.max(0,-swingPhase)),climb)
       const release=crouch+s*.58*crouch*(1-crouch)
       wrist.lerp(target.set(s*.31,.74+.11*s,-.4+.045*s),release)
-      wrist.lerp(target.set(s*.17,1.89,-.21),hang)
       let pose=0,angle=0,roll=0,curl=0
       if(blend>0){
         if(action==='Wave'&&s===1){
@@ -302,8 +301,9 @@ export function createRunner(scene){
           hint.lerp(target.set(s*.48,-.4,.14),pose)
         }
       }
+      if(s===1)wrist.lerp(target.set(.24,1.48+.52*Math.sin(pitch),-.58*Math.cos(pitch)),reel)
       const room=clearance(wrist)
-      const brace=Math.max(hang,climb,clamp((.2-wrist.z-room)/.16,0,1))
+      const brace=Math.max(climb,clamp((.2-wrist.z-room)/.16,0,1))
       wrist.z=Math.max(wrist.z,-room+.197-.134*brace)
       hint.lerp(target.set(s*.18,-.32,.15),Math.max(reach,brace))
       limb(upper,forearm,shoulder,wrist,hint,.32,.29)
@@ -314,8 +314,8 @@ export function createRunner(scene){
       hand.rotation.x=lerp(hand.rotation.x,angle,pose)
       if(action==='Salute')hand.rotation.y=lerp(hand.rotation.y,1.24,pose)
       hand.rotation.z=lerp(hand.rotation.z,roll,pose)
-      const fingers=lerp(clamp(.24+.52*run-.63*air-.8*brace-.24*crouch,0,1),.94,hang)
-      hand.morphTargetInfluences[0]=lerp(fingers,curl,pose)
+      const fingers=clamp(.24+.52*run-.63*air-.8*brace-.24*crouch,0,1)
+      hand.morphTargetInfluences[0]=lerp(lerp(fingers,curl,pose),.95,s===1?reel:0)
     }
   }
   let current=0
@@ -337,5 +337,5 @@ export function createRunner(scene){
       attr.needsUpdate=true
     }
   }
-  return {root,update,reset,motion,setSuit}
+  return {root,update,reset,motion,setSuit,wrist:sides[1].hand}
 }

@@ -1,3 +1,4 @@
+import {createCable,createGrapple} from './grapple.js'
 import {createSocial} from './social.js'
 import {cleanName} from './protocol.js'
 import {connectCity} from './online.js'
@@ -11,7 +12,7 @@ import {installDistricts,installSigns,exploration} from './districts.js'
 import {installSanctuary} from './sanctuary.js'
 import {outfitPicker} from './suits.js'
 import {createRunner} from './runner.js'
-import {createZip,installCrossings,installGrip} from './traversal.js'
+import {installCrossings} from './traversal.js'
 import {installRailway,createRailRide} from './railway.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -91,8 +92,20 @@ function showDiscovery(site,count,total){
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
 pos.y-=cast(pos,down,310)
 installCrossings(landmarks,solids)
-const zip=createZip()
-const updateGrip=installGrip(landmarks)
+const grapple=createGrapple(solids),cable=createCable(city.scene)
+const reticle=document.querySelector('body > i')
+let missUntil=0,nextProbe=0
+function updateAim(){
+ const now=performance.now()
+ if(now<nextProbe&&!grapple.anchor)return
+ nextProbe=now+90
+ const state=grapple.anchor?'pulling':canGrapple()&&grapple.canAim(eye,target)?'ready':''
+ if(reticle.className!==state)reticle.className=state
+}
+function detach(){
+ grapple.release()
+ cable.update(null,null)
+}
 const runner=createRunner(city.scene)
 const suit=outfitPicker(document.querySelector('#outfit'),runner)
 const probe=new V(), direction=new V()
@@ -108,8 +121,8 @@ const respawn=createRespawn()
 const visor=document.querySelector('#visor')
 function requestRespawn(){
  if(respawn.start(!!reducedMotion?.matches)){
+   detach()
    impact.reset()
-   zip.release()
    ride.release()
    mix?.recall()
    visor.hidden=false
@@ -207,6 +220,7 @@ button.disabled=false
 button.textContent='START GAME  ↗'
 let online=null
 const social=createSocial((action,value)=>online?.publish(action,value),()=>{
+ detach()
  keys.clear()
  online?.send()
 },lock)
@@ -217,10 +231,10 @@ nameInput.onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();button.click()}
 }
 function changedPlayer(player){
+ detach()
  pickup=null
  if(player.car>=0){
    ride.release()
-   zip.release()
    enterVehicle(life.vehicles[player.car])
  }else{
    if(driving.car)onFoot()
@@ -254,7 +268,8 @@ button.onclick=()=>{
    online=connectCity({
      scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,suit:suit(),change:changedPlayer,
      receive:social.receive,menuOpen:()=>!menu.hidden,
-     readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
+     readAnchor:()=>grapple.anchor,
+     readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)],
      crash,bump:speed=>mix?.crash(speed,0),
      ready(self){
        menu.inert=false
@@ -312,6 +327,7 @@ function openMenu(){
  social.close(false)
  if(!menu.hidden)return
  keys.clear()
+ detach()
  menu.hidden=false
  button.textContent='BACK TO CITY  ↗'
  mix?.menu(true)
@@ -333,6 +349,33 @@ document.onmousemove=e=>{
  pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.52,1.52)
  }
 }
+function canGrapple(){
+ return menu.hidden&&flight>=duration&&!social.active&&!driving.car&&!respawn.state.active
+}
+document.addEventListener('contextmenu',e=>{
+ if(canGrapple())e.preventDefault()
+})
+document.addEventListener('mouseup',e=>{
+ if(e.button!==0||!grapple.anchor)return
+ detach()
+ boost=.15
+ online.send()
+})
+document.addEventListener('mousedown',e=>{
+ if(e.button!==0||!canGrapple()||grapple.anchor)return
+ e.preventDefault()
+ if(!grapple.fire(eye,target)){
+   missUntil=performance.now()+900
+   return
+ }
+ missUntil=0
+ ride.release()
+ climbing=false
+ boost=0
+ jumps=0
+ mix?.grapple()
+ online.send()
+})
 window.onkeyup=e=>{
  if(!menu.hidden||social.active)return
  keys.delete(e.code)
@@ -363,19 +406,8 @@ window.onkeydown=e=>{
    online.send(e.code==='KeyE'?'exit':undefined)
    return
  }
- if(e.code==='KeyE'&&pickup&&!zip.active&&!ride.active){online.send('enter',life.vehicles.indexOf(pickup));return}
- if(e.code==='KeyX'&&zip.begin(pos)){
-   ride.release()
-   vel.setScalar(0)
-   boost=jumps=0
-   climbing=false
-   mix?.dash()
- }
- if(zip.active){
-   if(e.code!=='Space')return
-   zip.release()
-   jumps=0
- }
+ if(grapple.anchor&&(e.code==='KeyE'||e.code==='Space'))detach()
+ if(e.code==='KeyE'&&pickup&&!ride.active){online.send('enter',life.vehicles.indexOf(pickup));return}
  if(ride.active&&e.code==='Space'){
    ride.release()
    vel.x+=city.params.train.speed*.68
@@ -390,22 +422,24 @@ function samePavement(x,z){
 }
 function step(dt){
  dash-=dt;boost-=dt
+ const pulling=grapple.pull(dt,pos,vel)
  const right=(held('KeyD')||held('ArrowRight'))-(held('KeyA')||held('ArrowLeft'))
  const back=(held('KeyS')||held('ArrowDown'))-(held('KeyW')||held('ArrowUp'))
  const wish=new V(right,0,back).normalize().applyAxisAngle(up,yaw)
  wish.multiplyScalar(held('ShiftLeft')||held('ShiftRight')?24:14)
  for(const a of ['x','z']){
- if(boost<=0)vel[a]+=(wish[a]-vel[a])*(1-Math.exp(-dt*12))
+ if(!pulling&&boost<=0)vel[a]+=(wish[a]-vel[a])*(1-Math.exp(-dt*12))
  const dir=axes[(a==='x'?0:2)+(vel[a]<0?1:0)]
  let gap=Infinity
  for(const h of [.38,1,1.72])gap=Math.min(gap,cast(origin.copy(pos).setY(pos.y+h),dir,1))
  if(gap<.36+Math.abs(vel[a])*dt){
- if(held('Space')&&wish.dot(dir)>0)climbing=true
+ if(pulling)grapple.blocked(dt,pos)
+ if(!pulling&&held('Space')&&wish.dot(dir)>0)climbing=true
  vel[a]=0
  }else pos[a]+=vel[a]*dt
  }
  constrainRunner(pos,vel)
- vel.y=climbing?18:vel.y-32*dt
+ if(!pulling)vel.y=climbing?18:vel.y-32*dt
  if(climbing)jumps=1
  if(vel.y>0&&cast(origin.copy(pos).setY(pos.y+1.65),up,.25+vel.y*dt)<Infinity)vel.y=0
  let ground=Math.max(0,pos.y+.34-cast(origin.copy(pos).setY(pos.y+.34),down,2))
@@ -424,16 +458,15 @@ function step(dt){
  if(pos.x>=cityEdge)ride.release()
 }
 function travelStatus(){
- if(zip.active)return 'ZIPLINE  ·  SPACE TO RELEASE'
+ if(grapple.anchor)return 'RELEASE TO DETACH'
+ if(performance.now()<missUntil)return 'AIM AT A CLOSER ROOF OR WALL'
  if(ride.active)return pos.x>245?'APPROACHING CITY EDGE':'SKYRAIL  ·  SPACE TO JUMP'
  if(Math.abs(pos.x+46)<10.5&&Math.abs(pos.z+172.45)<2.26&&Math.abs(pos.y-82)<.4){
    const wait=ride.arrival(pos,city.params.train.speed)
-   const prompt=wait>0?'TRAIN IN '+wait+' S':'STEP ONTO TRAIN'
-   return prompt+(zip.nearby(pos)?'  ·  X RETURN':'')
+   return wait>0?'TRAIN IN '+wait+' S':'STEP ONTO TRAIN'
  }
  if(pickup)return pickup.road&&!pickup.claimed?'E  /  HIJACK':'E  /  DRIVE'
- if(zip.nearby(pos))return 'X  /  RIDE ZIPLINE'
- return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'DASH READY'
+ return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'HOLD LEFT CLICK  /  GRAPPLE'
 }
 const viewer=new V(),forward=new V()
 function updateLife(dt,pose){
@@ -494,9 +527,6 @@ function frame(elapsed){
    const car=driving.car
    pos.set(car.x,car.y,car.z)
    driving.follow(dt,online.state,online.predictedSpeed)
- }else if(zip.active){
-   dash-=dt
-   zip.advance(dt,pos,vel)
  }else{
    nearby=solids.filter(m=>!m.fallen&&m.bounds.distanceToPoint(pos)<7)
    driving.parkedSolids(pos,nearby)
@@ -505,7 +535,6 @@ function frame(elapsed){
  }
  updateRoadside(dt)
  crashEffects.update(dt,life.vehicles)
- updateGrip(pos,yaw,zip.engagement)
  districts.update(dt)
  sanctuary.update(pos)
  if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
@@ -519,10 +548,12 @@ function frame(elapsed){
    hud.textContent=driving.status()
  }else{
    fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
-   impact.update(dt,transition.active||zip.active?0:-vel.y,reducedMotion?.matches)
+   impact.update(dt,transition.active?0:-vel.y,reducedMotion?.matches)
    runner.update(dt,pos,vel,yaw,pitch+transition.pitch+impact.motion.pitch,climbing,boost>0,
-     handClearance,Math.max(transition.crouch,impact.motion.crouch),zip.active,online.gesture,online.time)
+     handClearance,Math.max(transition.crouch,impact.motion.crouch),online.gesture,online.time,!!grapple.anchor)
+   cable.update(runner.wrist,grapple.anchor)
    pose=playerPose()
+   updateAim()
  }
  if(!transition.active)guide.update(dt,pos,yaw)
  updateLife(dt,pose)

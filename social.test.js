@@ -55,7 +55,7 @@ test('all emotes animate the arms and return to rest',()=>{
   const hands=runner.root.children.filter(m=>m.name==='Glove')
   for(const name of emotes){
     for(let i=0;i<160;i++){
-      runner.update(1/60,zero,zero,0,0,false,false,()=>Infinity,0,false,{name,start:0},i/60)
+      runner.update(1/60,zero,zero,0,0,false,false,()=>Infinity,0,{name,start:0},i/60)
       for(const hand of hands)assert.ok(hand.position.toArray().every(Number.isFinite))
       if(i===40)assert.ok(hands.some(h=>h.position.y>1.2))
       if(i/60>gestureDuration)assert.ok(hands.every(h=>h.position.y<.85))

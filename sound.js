@@ -302,6 +302,12 @@ export function createMix(ctx) {
       tone(effects,t,'sine',480,.21,.11,86,.025)
       tone(effects,t+.26,'sine',220,.36,.09,440,.036)
     },
+    grapple(){
+      const t=ctx.currentTime
+      if(!play('lock',.68,1.35))noise(effects,t,2100,.14,.22)
+      play('servo',.28,1.25,.04)
+      tone(effects,t,'sine',195,.31,.075,720,.015)
+    },
     dash(){
       const t=ctx.currentTime
       if(play('jet',.56,1.26)){

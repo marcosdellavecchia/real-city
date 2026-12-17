@@ -99,6 +99,9 @@ dialog .close{display:grid;place-items:center;width:32px;height:32px;padding:0;c
 output{position:absolute;bottom:5%;left:4%;background:#071024cc;padding:14px;border-left:4px solid #86baff}
 #audio{position:absolute;right:4%;bottom:5%;color:#c7ddff;text-transform:uppercase;background:#071024cc;padding:14px;font-size:11px;pointer-events:none}
 i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:white;border-radius:50%;box-shadow:0 0 4px black}
+body > i.ready::after,body > i.pulling::after{content:"";position:absolute;inset:-6px;
+  border:1px solid #85f4ff;border-radius:50%;box-shadow:0 0 5px #159cff,inset 0 0 4px #159cff}
+body > i.pulling::after{inset:-9px;border-width:2px;border-color:#85f4ff transparent;transform:rotate(45deg)}
 body:has(main:not([hidden])) :is(output,i,#audio,#district),body.arriving :is(output,i,#audio,#district){display:none}
 #district{position:absolute;top:5%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;
   text-align:center;text-transform:uppercase;line-height:1.7;font-size:12px;color:#e7f3ff;background:#06122bdd;
@@ -260,11 +263,11 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
       <section><h3>ON FOOT</h3>
         <div class="binding">Move<kbd>WASD / ↑←↓→</kbd></div>
         <div class="binding">Look<kbd>Mouse</kbd></div>
+        <div class="binding">Grapple<kbd>Hold left click</kbd></div>
         <div class="binding">Sprint<kbd>Shift</kbd></div>
         <div class="binding">Jump twice<kbd>Space ×2</kbd></div>
         <div class="binding">Climb<kbd>Hold Space</kbd></div>
         <div class="binding">Dash<kbd>E</kbd></div>
-        <div class="binding">Zipline<kbd>X</kbd></div>
       </section>
       <section><h3>DRIVING</h3>
         <div class="binding">Enter or exit<kbd>E</kbd></div>
