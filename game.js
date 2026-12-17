@@ -180,7 +180,8 @@ function updateSound(){
    pan=(offset.x*Math.cos(yaw)-offset.z*Math.sin(yaw))/Math.max(15,d)
  }
  mix.traffic(...life.trafficSound(eye,yaw))
- mix.drive(driving.car?driving.speed:null,held('Space'))
+ mix.drive(driving.car?driving.speed:null,held('Space')||driving.car?.skidding,
+   held('KeyW')||held('ArrowUp')||held('KeyS')||held('ArrowDown'),driving.car?.type)
  mix.move(driving.car?Math.abs(driving.speed):vel.length(),!driving.car&&runner.motion.step,climbing,distance,pan)
 }
 
@@ -248,7 +249,7 @@ button.onclick=()=>{
      scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,change:changedPlayer,
      receive:social.receive,
      readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
-     crash,bump:speed=>mix?.land(Math.min(30,speed)),
+     crash,bump:speed=>mix?.crash(speed,0),
      ready(self){
        nameInput.placeholder='Player '+self.id
        spawn.set(self.x,self.y,self.z)

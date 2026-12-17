@@ -1,3 +1,5 @@
+import {createFoley} from './foley.js'
+
 // Night Transit — 120 BPM, 48 bars. The low D pulse stays under the changing
 // harmony. Each row holds a bass note and three voices for the brass.
 const beat = 60 / 120
@@ -20,6 +22,8 @@ export function createMix(ctx) {
     return node
   }
   const music = bus(.65), effects = bus(.8)
+  const {play,engine,ready}=createFoley(ctx,effects)
+  let foot=1,nextImpact=0,nextMetal=0
   const buffer = ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
   const samples = buffer.getChannelData(0)
   for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1
@@ -192,12 +196,22 @@ export function createMix(ctx) {
         next+=beat/4
       }
     },
+    ready,
     mute(mode){
       music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
       effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)
     },
     crash(force,scrape){
       const t=ctx.currentTime,weight=Math.min(1,force/21),rub=Math.min(1,scrape/22)
+      if(t<nextImpact)return
+      nextImpact=t+.085
+      if(weight>.055&&play('plate',.26+.57*weight,1.05-.33*weight)){
+        play('metal',.5*weight,.81,.028,-.22)
+        tone(effects,t,'sine',102,.18+.18*weight,.42*weight,34,.004)
+        if(weight>.38)play('crush',.64*weight,1.08,.018)
+        if(rub>.12)noise(effects,t,2150,.16+.42*rub,.29*rub,.016)
+        return
+      }
       // A short low thump under the panel crunch. Tangential speed
       // controls the length and level of the sliding metal and tire sound.
       if(weight>.055){
@@ -214,22 +228,34 @@ export function createMix(ctx) {
     },
     metalImpact(speed){
       const t=ctx.currentTime,volume=.35+.65*Math.min(1,speed/24)
+      if(t<nextMetal)return
+      nextMetal=t+.09
+      if(play('metal',.78*volume,.83)){
+        play('plate',.42*volume,.91,.093,.25)
+        return
+      }
       noise(effects,t,1900,.24,.25*volume)
       tone(effects,t,'triangle',216,.21,.17*volume,69)
       for(const f of [594,905,1474])tone(effects,t,'sine',f,.46,.038*volume,f*.94)
     },
     ignite(){
       const t=ctx.currentTime
+      if(play('lock',.71)){
+        play('servo',.38,.84,.062)
+        return
+      }
       noise(effects,t,520,.21,.16)
       tone(effects,t,'sine',64,.45,.18,285,.085)
     },
-    drive(speed,braking){
+    drive(speed,braking,throttle=false,type=0){
       if(speed===null&&!running)return
       running=speed!==null
       const rate=Math.min(1,Math.abs(speed)/45)
+      const pitch=type===4?1.36:type===6 ? .79:type===3?1.12:1
+      const sampled=engine(running,rate,throttle&&!braking?1:0,pitch)
       motorTone.frequency.setTargetAtTime(57+rate*205,ctx.currentTime,.09)
-      driveBus.gain.setTargetAtTime(running ? .068+.074*rate:0,ctx.currentTime,.06)
-      skid(braking ? .29*rate:0)
+      driveBus.gain.setTargetAtTime(running&&!sampled ? .068+.074*rate:0,ctx.currentTime,.06)
+      skid(running&&braking ? .24*rate:0)
     },
     discover(complete){
       const t=ctx.currentTime
@@ -245,11 +271,18 @@ export function createMix(ctx) {
     },
     jump(second){
       const t=ctx.currentTime
+      if(play('gear',.37,1.16)){
+        if(second)play('jet',.46,1.55)
+        else play('step',.44,.86)
+        return
+      }
       noise(effects,t,980,.32,.16,.025)
       tone(effects,t,'sine',second?330:165,.27,.085,second?660:330)
     },
     launch(){
       const t=ctx.currentTime
+      play('jet',.42,.58,.28)
+      play('rumble',.33,1.1,.61)
       // A short charge, rising wind, then a low Doppler sweep.
       tone(effects,t,'sine',98,.54,.15,392,.25)
       noise(effects,t+.16,880,1.72,.27,.85)
@@ -258,17 +291,34 @@ export function createMix(ctx) {
     },
     recall(){
       const t=ctx.currentTime
+      if(play('pulse',.33,.78)){
+        play('servo',.21,1.3,.26)
+        return
+      }
       noise(effects,t,2100,.29,.14,.065)
       tone(effects,t,'sine',480,.21,.11,86,.025)
       tone(effects,t+.26,'sine',220,.36,.09,440,.036)
     },
     dash(){
       const t=ctx.currentTime
+      if(play('jet',.56,1.26)){
+        play('pulse',.25,1.45)
+        return
+      }
       noise(effects,t,1600,.45,.28,.055)
       tone(effects,t,'triangle',340,.4,.18,49)
     },
     land(speed,weight=0){
       const t=ctx.currentTime, intensity=Math.min(speed/30,1)
+      if(play('thud',.18+.53*intensity,.98-.29*intensity)){
+        play('step',.19+.38*intensity,.83,.038,.12)
+        if(weight>0){
+          play('rumble',.85*weight,.91)
+          play('crush',.66*weight,1.31,.054)
+          tone(effects,t,'sine',86,.57,.48*weight,32,.004)
+        }
+        return
+      }
       tone(effects,t,'sine',130,.28,.32*intensity,42)
       noise(effects,t,630,.22,.32*intensity)
       if(weight>0){
@@ -302,6 +352,13 @@ export function createMix(ctx) {
       wheels(.19*passing,pan)
       if(step){
         const t=ctx.currentTime
+        foot=-foot
+        const pace=Math.min(1,speed/24)
+        if(play(climbing?'thud':'step',climbing ? .32:.44+.31*pace,
+          climbing?1.4:.86+.14*pace,0,foot*.13)){
+          play('gear',climbing ? .21:.065+.075*pace,1.13,.018,-foot*.09)
+          return
+        }
         noise(effects,t,climbing?1350:700,.14,.13)
         tone(effects,t,'sine',climbing?185:112,.13,.115,62)
       }
