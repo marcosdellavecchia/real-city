@@ -392,6 +392,9 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
   }
   return {
     parkedSolids,candidate,enter,leave,advance,advanceTraffic,incoming,camera,look,status,
+    clearPass(v){
+      return clear(v.x,v.z,v.yaw,length(v)+.15,width(v)+.15,height(v),false,scenery)
+    },
     requestExit(){exiting=true},
     velocity:playerVelocity,
     receive(motion,hit,closing){

@@ -56,7 +56,7 @@ export function createWorld(solids){
     let id=1
     while(players.has(id))id++
     const p={id,suit:0,name:"Player "+id,pos:spawn(id),yaw:Math.PI+.09,pitch:0,flags:0,keys:0,
-      inbox:[],tokens:4,refill:time,inputAt:time,credit:.5,seen:0,events:[],revision:0}
+      claimedCars:new Set(),inbox:[],tokens:4,refill:time,inputAt:time,credit:.5,seen:0,events:[],revision:0}
     p.drive=createDriving(vehicles,solids,(hit,closing)=>{
       if(p.events.length<6)p.events.push([hit,closing])
     },physics)
@@ -165,7 +165,7 @@ export function createWorld(solids){
     }
     advanceFleet(vehicles,fleet,dt,time,viewers,(v,next)=>{
       for(const driver of drivers.values())driver.incoming(v,next)
-    })
+    },traffic.clearPass)
   }
   function snapshot(p){
     const people=[]
@@ -177,7 +177,11 @@ export function createWorld(solids){
     }
     const cars=[]
     vehicles.forEach((v,i)=>{
-      if(p.initialized&&!v.driven&&!v.claimed&&(p.pos.x-v.x)**2+(p.pos.z-v.z)**2>200**2)return
+      // Send a final position when a reclaimed car leaves the stream so
+      // clients approaching its old location don't see a phantom vehicle.
+      const released=!v.claimed&&p.claimedCars.delete(i)
+      if(v.claimed)p.claimedCars.add(i)
+      if(p.initialized&&!released&&!v.driven&&!v.claimed&&(p.pos.x-v.x)**2+(p.pos.z-v.z)**2>200**2)return
       cars.push([i,round(v.x),round(v.y??0),round(v.z),Math.round(v.yaw*1000)/1000,
         +!!v.claimed,+!!v.driven,+!!v.skidding,+!!v.waiting])
     })

@@ -1,6 +1,7 @@
 import {cityEdge} from './perimeter.js'
 import {routes,lane} from './routes.js'
-import {overlap} from './collisions.js'
+import {advanceFleet} from './traffic.js'
+export {advanceFleet}
 import {commuters,crowdMeshes} from './crowd.js'
 import {airTraffic} from './air-traffic.js'
 import {styles,vehicle,installTrails} from './vehicle.js'
@@ -297,39 +298,7 @@ export function createFleet(){
   const parked=[[-46,-245.14,3,0],[-130,-231,4],[-123,-231,4],[32,-245.14,5],[39,-245.14,3],
     [120,273.14,3],[127,273.14,0],[-101,-106,4],[-35,-39.86,6],[234,-35.86,5],[227,-35.86,5],
     [-128,164,3],[-135,164,0],[-215,-186,4],[-211,-186,4],[158,-68,5],[165,-68,6]]
-    .map(([x,z,type,yaw=Math.PI])=>({x,z,type,yaw}))
+    .map(([x,z,type,yaw=Math.PI])=>({x,z,type,yaw,home:{x,z,yaw}}))
   const vehicles=[...fleet,...parked]
   return {vehicles,fleet,parked}
-}
-
-// The title animates locally. Once joined, only the host runs traffic.
-export function advanceFleet(vehicles,fleet,dt,time,viewers,incoming){
-  // Rejoin an abandoned traffic car to its loop only when both ends
-  // of the move are far away and there is an open gap in the lane.
-  for(const car of fleet){
-    if(!car.claimed||car.driven||car.motion||!viewers.length||viewers.some(eye=>(car.x-eye.x)**2+(car.z-eye.z)**2<125**2))continue
-    const p=lane(car.road,car.phase+(time-car.delay)/car.period)
-    if(viewers.some(eye=>(p.x-eye.x)**2+(p.z-eye.z)**2<125**2))continue
-    if(vehicles.some(v=>v!==car&&(p.x-v.x)**2+(p.z-v.z)**2<9**2))continue
-    car.claimed=false
-    car.y=0
-  }
-  const checkTraffic=vehicles.some(v=>v.claimed||v.delay>0)
-  vehicles.forEach(car=>{
-    if(car.road&&!car.claimed){
-      const p=lane(car.road,car.phase+(time-car.delay)/car.period)
-      p.type=car.type
-      // Preserve lane order while the player blocks a route. Each vehicle
-      // accumulates its own delay, so releasing a queue never teleports it.
-      const blocker=checkTraffic&&vehicles.find(other=>other!==car&&
-        (other.claimed||other.road===car.road)&&overlap(p,other))
-      if(blocker?.driven)incoming?.(car,p)
-      if(blocker)car.delay+=dt
-      else{
-        if(dt>0)car.cruise=Math.min(car.road.speed,Math.hypot(p.x-car.x,p.z-car.z)/dt)
-        car.x=p.x;car.z=p.z;car.yaw=p.yaw
-      }
-      car.waiting=!!blocker&&!car.claimed
-    }
-  })
 }
