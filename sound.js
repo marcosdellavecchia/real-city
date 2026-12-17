@@ -197,6 +197,9 @@ export function createMix(ctx) {
       }
     },
     ready,
+    menu(open){
+      master.gain.setTargetAtTime(open ? .18 : .65,ctx.currentTime,.08)
+    },
     mute(mode){
       music.gain.setTargetAtTime(mode===0 ? .65:0,ctx.currentTime,.035)
       effects.gain.setTargetAtTime(mode===2?0:.8,ctx.currentTime,.035)

@@ -1,3 +1,4 @@
+import {palette} from './suits.js'
 import {createPrediction} from './prediction.js'
 import {nameplate} from './nameplate.js'
 import * as T from 'three'
@@ -5,23 +6,30 @@ import {createRunner} from './runner.js'
 import {capacity,controls} from './protocol.js'
 
 const clear=()=>Infinity
-const colors=[0x69eeff,0xffba65,0xbc99ff,0x4affbf,0xff84ac]
 function avatar(scene,id,vehicles){
-  const tag=nameplate(scene,id,colors[id%colors.length])
+  const tag=nameplate(scene,id)
   const body=createRunner(scene)
   const helmet=new T.Group()
   const shell=new T.Mesh(new T.SphereGeometry(.15,14,10),
     new T.MeshBasicMaterial({color:0x304361}))
   shell.scale.set(.9,1.12,1)
   const visor=new T.Mesh(new T.BoxGeometry(.235,.054,.105),
-    new T.MeshBasicMaterial({color:colors[id%colors.length]}))
+    new T.MeshBasicMaterial())
   visor.position.z=-.095
   helmet.add(shell,visor)
   body.root.getObjectByName('Torso').add(helmet)
   helmet.position.set(0,.645,-.065)
   const pos=new T.Vector3(),velocity=new T.Vector3(),target=new T.Vector3()
-  let yaw=0
+  let yaw=0,suit
   function draw(dt,p,eye,time){
+    if(suit!==(p.suit??0)){
+      suit=p.suit??0
+      body.setSuit(suit)
+      const {shell:paint,neon}=palette(suit)
+      shell.material.color.set(paint)
+      visor.material.color.set(neon).multiplyScalar(2)
+      tag.tint(neon)
+    }
     target.set(p.x,p.y,p.z)
     const distance=target.distanceTo(eye)
     if(p.car>=0||distance>170||distance<.75){
@@ -50,10 +58,10 @@ function avatar(scene,id,vehicles){
     })
     for(const m of materials)m.dispose()
   }
-  return {draw,dispose}
+  return {draw,dispose,say:tag.say}
 }
 
-export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change,crash,bump,readPose,receive}){
+export function connectCity({scene,vehicles,solids,keys,name,suit,ready,closed,change,crash,bump,readPose,receive,menuOpen}){
   const status=document.querySelector('#online')
   const props=new Map(solids.filter(s=>s.knockDown).map(s=>[s.name,s]))
   const peers=new Map()
@@ -63,8 +71,8 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
   function publish(action,value){
     if(self&&socket.readyState===1)socket.send(JSON.stringify({action,value}))
   }
-  function rename(value){
-    if(socket.readyState===1)socket.send(JSON.stringify({action:'rename',name:value}))
+  function rename(value,suit){
+    if(socket.readyState===1)socket.send(JSON.stringify({action:'rename',name:value,suit}))
   }
   const prediction=createPrediction(solids)
   let ping,probe=0
@@ -72,7 +80,7 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     probe=performance.now()
     socket.send(JSON.stringify({ping:probe}))
   }
-  socket.onopen=()=>{rename(name);measure()}
+  socket.onopen=()=>{rename(name,suit);measure()}
   let state,self,last=performance.now(),sent=0,message='',until=0
   const watchdog=setInterval(()=>{
     if(performance.now()-last>10000)socket.close()
@@ -84,7 +92,10 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
   function send(action,vehicle){
     if(!self||socket.readyState!==1||socket.bufferedAmount>32000)return
     let mask=0
-    for(const key of keys)mask|=controls[key]||0
+    // Hold the brake in both prediction and the server simulation, including
+    // when a pending vehicle takeover completes with the menu already open.
+    if(self.car>=0&&menuOpen?.())mask=controls.Space
+    else for(const key of keys)mask|=controls[key]||0
     sent=performance.now()
     const seq=self.car>=0?prediction.record(sent/1000,mask,action):undefined
     socket.send(JSON.stringify({revision:self.revision,pose:readPose(),keys:mask,action,vehicle,seq}))
@@ -125,7 +136,10 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     const text=last<until?label+'   ·   '+event:label
     if(status.textContent!==text)status.textContent=text
     status.hidden=false
-    if(state.messages)for(const event of state.messages)receive(event)
+    if(state.messages)for(const event of state.messages){
+      receive(event)
+      if(!event.emote&&event.text)peers.get(event.id)?.say(event.text)
+    }
     for(const [name,yaw,speed] of state.fallen)props.get(name)?.knockDown(yaw,speed)
     for(const args of state.crashes)crash(...args)
     if(state.bump)bump(state.bump)

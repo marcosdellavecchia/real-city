@@ -1,3 +1,4 @@
+import {palette,cleanSuit} from './suits.js'
 import {gestureDuration} from './protocol.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -10,16 +11,20 @@ const cyan=new T.Color(.04,1.95,3.1), ice=new T.Color(.48,1.4,2.2)
 // One vertex-coloured draw per articulated part. Bake local highlights so
 // the gloves remain readable even in the darkest alleys.
 function shape(build){
-  const positions=[],colors=[]
+  const positions=[],colors=[],bands=[],shading=[]
   function add(g,color,x,y,z,rx=0,ry=0,rz=0){
     g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z)
     const {position:p,normal:n}=g.attributes, tint=new T.Color(color)
+    const slot=color===fabric?'fabric':color===shell?'shell':color===cyan?'neon':color===ice?'ice':null
+    const start=shading.length
     for(let i=0;i<(g.index?.count??p.count);i++){
       const k=g.index?g.index.getX(i):i
       const light=.73+.32*n.getY(k)-.19*n.getZ(k)+.12*n.getX(k)
       positions.push(p.getX(k),p.getY(k),p.getZ(k))
       colors.push(tint.r*light,tint.g*light,tint.b*light)
+      shading.push(light)
     }
+    if(slot)bands.push({slot,start,end:shading.length})
   }
   function plate(color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     add(new RoundedBoxGeometry(w,h,d,1,Math.min(.022,w*.21,h*.21,d*.21)),color,x,y,z,rx,ry,rz)
@@ -32,6 +37,9 @@ function shape(build){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  // Preserve the baked lighting when changing colors, including glove morphs.
+  geo.userData.bands=bands
+  geo.userData.shading=new Float32Array(shading)
   return geo
 }
 
@@ -105,6 +113,9 @@ export function createRunner(scene){
   }
   const body=part('Torso',shape((box,taper)=>{
     taper(fabric,.25,.216,.147,.49,.6)
+    box(shell,0,.34,.111,.23,.23,.045)
+    box(cyan,0,.382,.136,.176,.014,.008)
+    box(cyan,0,.305,.136,.014,.145,.008)
     taper(rubber,.04,.174,.18,.1,.8)
     box(edge,0,.046,-.142,.092,.059,.022)
     box(rubber,0,.046,-.157,.069,.04,.011)
@@ -307,5 +318,24 @@ export function createRunner(scene){
       hand.morphTargetInfluences[0]=lerp(fingers,curl,pose)
     }
   }
-  return {root,update,reset,motion}
+  let current=0
+  function setSuit(value){
+    const id=cleanSuit(value)
+    if(id===current)return
+    current=id
+    const colors=palette(id)
+    const neon=colors.neon===palette(0).neon?cyan:new T.Color(colors.neon).multiplyScalar(3.1)
+    const tint={shell:new T.Color(colors.shell),fabric:new T.Color(colors.fabric),neon,
+      ice:neon===cyan?ice:neon.clone().lerp(new T.Color(1,1,1),.35)}
+    for(const {geometry} of root.children){
+      const {bands,shading}=geometry.userData
+      const attr=geometry.attributes.color
+      for(const {slot,start,end} of bands){
+        const c=tint[slot]
+        for(let i=start;i<end;i++)attr.setXYZ(i,c.r*shading[i],c.g*shading[i],c.b*shading[i])
+      }
+      attr.needsUpdate=true
+    }
+  }
+  return {root,update,reset,motion,setSuit}
 }

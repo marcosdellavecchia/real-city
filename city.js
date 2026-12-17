@@ -1,7 +1,8 @@
+import {createTurbo} from './turbo.js'
 import {installSky} from './sky.js'
 import {createFlightLighting} from './arrival.js'
 import {fixedLights,installStreetLighting} from './street-lighting.js'
-import engine from './landing/real-city-option-1-x.js?v=21'
+import engine from './landing/real-city-option-1-x.js?v=22'
 import {validateLandingSettings} from './landing/option-1-x-background.js'
 import {mergeColorState} from './landing/color-state.js'
 
@@ -20,7 +21,9 @@ export async function loadCity(onFrame) {
   // for large/HiDPI canvases once the extra pixels exceed a 1.5 MP budget.
   const density=Math.min(globalThis.devicePixelRatio||1,params.pixelRatio)
   const renderScale=Math.max(.75,Math.min(1,Math.sqrt(1500000/(innerWidth*innerHeight))/density))
+  const turbo=createTurbo()
   const city = engine.create({
+    configureFXAA:turbo.install,
     beforeCityRender: lighting.apply,
     params: {
       // Batch undeformed streets. The landing plate stretches pavement
@@ -44,6 +47,7 @@ export async function loadCity(onFrame) {
     continuousOrbit:true, pointer:false, autoStart:false,
     renderScale, maxFps:60, onFrame
   })
+  city.updateTurbo=turbo.update
   document.body.append(city.canvas)
   await city.ready
   // The title still uses the original contour and screen-space fade.

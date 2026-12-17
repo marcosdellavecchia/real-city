@@ -35,15 +35,67 @@ h1 img{display:block;width:clamp(124px,22vh,228px);max-width:65vw;height:auto;fi
 b{color:#c2ddff;margin:24px 0 12px}
 button{background:#86baff;color:#08112a;border:none;padding:18px 38px;font:inherit;letter-spacing:2px;margin:16px 0 0;cursor:pointer;white-space:nowrap}
 button:hover{background:white}
-.entry{display:flex;justify-content:center;align-items:stretch;gap:8px;margin-top:16px;flex-wrap:wrap}
-.entry button{margin:0}
-.entry label{display:grid;gap:3px;align-content:center;text-align:left;
-  padding:7px 15px;background:#061329ef;border:1px solid #83b8ff75;
-  font-size:10px;color:#9ecaff;letter-spacing:1.6px}
-.entry label:focus-within{border-color:#9cdeff;box-shadow:0 0 15px #308cff50}
-#player-name{width:16ch;padding:0;border:none;outline:none;color:white;caret-color:#6edeff;
-  background:none;font:600 15px monospace}
-#player-name::placeholder{color:#abc2df;font-weight:400}
+.entry,dialog{box-sizing:border-box;border:1px solid #83b8ff50;border-radius:0;
+  background:#050e24ed;box-shadow:inset 3px 0 #86baff,0 10px 36px #0007;
+  backdrop-filter:blur(16px);color:#f3f8ff}
+.entry{display:grid;grid-template-columns:54px minmax(0,1fr) 90px auto;align-items:center;gap:12px;
+  width:min(540px,calc(100% - 32px));margin:24px auto clamp(20px,7vh,84px);padding:10px 10px 10px 13px;
+  --shell:#345073;--fabric:#172437;--neon:#54eaff}
+.entry button{margin:0;border-radius:0;transition:background .16s,color .16s}
+.entry button:focus-visible{outline:2px solid #b7f5ff;outline-offset:2px}
+#start{min-height:54px;white-space:normal;max-width:205px;padding:0 24px;letter-spacing:1.4px}
+#start,#wardrobe form button{
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));
+  background:#86baff;color:#020e27}
+#start:hover,#wardrobe form button:hover{background:#b3e6ff}
+#start:focus-visible,#wardrobe form button:focus-visible{outline:2px solid #081b40;outline-offset:-5px}
+#start:disabled{cursor:wait;opacity:.7}
+.entry .tool{height:54px;display:grid;place-content:center;justify-items:center;gap:5px;
+  position:relative;background:transparent;color:#b5d7ff;padding:0;font-size:10px;letter-spacing:1.1px}
+.entry .tool:hover,.entry .close:hover{background:#79b5ff24;color:white}
+.entry .avatar,.portrait{
+  background:linear-gradient(135deg,#18386a,#0a1934 78%);border:1px solid #85baff66;
+  box-shadow:inset 0 -2px var(--neon)}
+.avatar .edit{position:absolute;right:-3px;bottom:-3px;padding:3px;background:#12284b;
+  border:1px solid #6699cd;color:#e5f5ff}
+.entry label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;text-align:left;color:#9fc7fa;font-size:10px;letter-spacing:1.5px;
+  border-right:1px solid #92c5ff40;padding-right:8px;cursor:text}
+.entry label:focus-within{color:#7beeff}
+#player-name{width:100%;min-width:0;padding:0;border:none;outline:none;color:white;caret-color:#6edeff;
+  background:none;font:600 16px/1.3 ui-monospace,monospace}
+#player-name::placeholder{color:#daeaff;font-weight:500}
+dialog{width:min(580px,calc(100vw - 28px));max-width:none;max-height:88dvh;padding:22px;
+  text-align:left;background:#07152dfc;overscroll-behavior:contain}
+dialog::backdrop{background:#01091bbb}
+dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;border-bottom:1px solid #83b8ff40;padding-bottom:12px}
+dialog h2{margin:0;font-size:15px;letter-spacing:2px}
+dialog .close{display:grid;place-items:center;width:32px;height:32px;padding:0;color:#d3e8ff;
+  background:#ffffff0b;border:1px solid #a9d2ff30;font:22px/1 system-ui}
+#wardrobe{width:min(445px,calc(100vw - 28px))}
+.fitting{display:flex;align-items:center;gap:24px;justify-content:center}
+.portrait{padding:12px;display:grid;place-items:center}
+.portrait svg{width:84px;height:94px}
+#outfit fieldset{display:flex;gap:10px;padding:0;border:none;margin:0}
+#outfit fieldset+fieldset{margin-top:20px}
+#outfit legend,.controls h3{padding:0;margin:0 0 10px;color:#9ecaff;font-size:11px;letter-spacing:1.6px}
+#outfit input[type=radio]{appearance:none;background:var(--swatch);border:1px solid #dceaff55;
+  width:28px;height:28px;cursor:pointer;margin:0;border-radius:1px;box-sizing:border-box}
+#outfit input[type=radio]:hover{box-shadow:0 0 10px var(--swatch)}
+#outfit input:checked{outline:2px solid white;outline-offset:2px}
+#outfit input[type=radio]:focus-visible{box-shadow:0 0 0 6px #3e8aff}
+#wardrobe form{margin-top:22px}
+#wardrobe form button{width:100%;padding:13px}
+@media(max-width:555px){
+  .entry{grid-template-columns:54px minmax(0,1fr) 80px;width:min(360px,calc(100% - 20px));gap:10px}
+  #start{grid-column:1/-1;max-width:none;min-height:48px}
+}
+@media(max-width:440px){
+  dialog{padding:16px}
+  .fitting{flex-direction:column;gap:16px}
+  .portrait{width:calc(100% - 26px)}
+  .portrait svg{height:68px}
+  #outfit fieldset{gap:8px}
+}
 output{position:absolute;bottom:5%;left:4%;background:#071024cc;padding:14px;border-left:4px solid #86baff}
 #audio{position:absolute;right:4%;bottom:5%;color:#c7ddff;text-transform:uppercase;background:#071024cc;padding:14px;font-size:11px;pointer-events:none}
 i{position:absolute;left:50%;top:50%;width:5px;height:5px;background:white;border-radius:50%;box-shadow:0 0 4px black}
@@ -95,41 +147,16 @@ body:has(main:not([hidden])) #rush{display:none}
 body:has(main:not([hidden])) #visor{display:none}
 @media(prefers-reduced-motion:reduce){#visor::before,#visor::after{display:none}}
 body:not(.started) b{display:none}
-button:focus-visible,summary:focus-visible{outline:2px solid white;outline-offset:4px}
-details{margin:clamp(14px,3vh,32px) 0 clamp(12px,3vh,32px);max-width:calc(100% - 24px);
-  background:rgba(5,13,35,.86);border:1px solid #91bfff38;border-radius:12px;
-  backdrop-filter:blur(14px);box-shadow:0 6px 32px #0003}
-summary{display:none}
-.controls,.cluster,.binding,.keys{display:flex;align-items:center;justify-content:center}
-.controls{padding:14px 0;gap:0;color:#dfebff;font:500 13px/1.25 system-ui,sans-serif;letter-spacing:0}
-.cluster{gap:clamp(14px,1.6vw,28px);padding:0 clamp(16px,2vw,32px)}
-.cluster+.cluster{border-left:1px solid #9ebdf342}
-.binding{gap:8px;white-space:nowrap}
-.keys{gap:3px}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;
+  font:500 14px/1.4 system-ui,sans-serif;letter-spacing:0;color:#e2efff}
+.controls h3{font-family:monospace}
+.binding{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  border-top:1px solid #9ecaff20;padding:7px 0;min-height:26px}
+.binding kbd{white-space:nowrap;margin-left:4px;border-radius:1px;background:#10274a;border-color:#5883b8}
+@media(max-width:555px){.controls{grid-template-columns:1fr}}
 kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:25px;height:26px;padding:0 6px;
   background:linear-gradient(#263c60,#142642);border:1px solid #54739f;border-bottom-width:2px;
   border-radius:5px;color:white;font:700 12px/1 ui-monospace,monospace;letter-spacing:.2px}
-.keys small{margin:0 3px;color:#a1b5d3;font-size:11px}
-.binding svg{color:#aed2ff}
-.action{text-align:left}
-.action small{display:block;color:#abc5e9;font-size:11px;margin-top:2px}
-@media(max-width:1510px){
-  .controls{flex-wrap:wrap;row-gap:14px}
-  .cluster:last-child{flex-basis:100%;border:0;gap:28px}
-  details{width:min(840px,96vw)}
-}
-@media(max-width:760px),(max-height:540px){
-  details{width:fit-content;margin:12px 0}
-  summary{display:block;cursor:pointer;list-style:none;padding:12px 20px;font-size:11px;color:#c4dcff}
-  summary::-webkit-details-marker{display:none}
-  summary::after{content:' +';color:#86baff}
-  details[open] summary::after{content:' −'}
-  .controls{flex-direction:column;padding:4px 16px 14px;gap:12px}
-  .cluster,.cluster:last-child{padding:0;flex-wrap:wrap;gap:10px 16px}
-  .cluster+.cluster{border:0;border-top:1px solid #9ebdf342;padding-top:12px}
-  main:has(details[open]) h1{display:none}
-  main:has(details[open]) .entry{margin-top:auto}
-}
 #driveTips{display:none}
 body.driving i{display:none}
 body.driving:not(:has(main:not([hidden]))) #driveTips{
@@ -192,48 +219,87 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
     <span class="track" aria-hidden="true"></span><span class="count"></span>
   </div>
 </template>
-<main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME PAUSED</b>
-<div class="entry">
-  <label for="player-name">DISPLAY NAME (OPTIONAL)
+<main><h1><img src="./assets/real.png" alt="REAL" width="256" height="65"> <span>City</span></h1><b>GAME MENU</b>
+<div class="entry" id="outfit">
+  <button class="tool avatar" aria-label="Customize suit" title="Customize suit" aria-haspopup="dialog" aria-controls="wardrobe">
+    <svg width="37" height="40" viewBox="0 0 48 52" aria-hidden="true"><g id="helmet">
+    <path fill="var(--fabric)" d="M3 51V40l13-8V21h16v11l13 8v11z"/>
+    <path fill="var(--shell)" d="M10 10 17 3h14l7 7v15l-8 9H18l-8-9zM1 40l11-6 9 8v9H1zm46 0-11-6-9 8v9h20z"/>
+    <path fill="#050d20" d="M10 13h28v10l-8 5H18l-8-5z"/>
+    <path fill="var(--neon)" d="M12 16h24l-4 4H16zM4 41l8-4 6 5-2 2-5-4-7 4zm40 0-8-4-6 5 2 2 5-4 7 4z"/>
+    <path fill="#fff" opacity=".27" d="M12 10l6-6h12l4 4H19l-7 4z"/>
+    </g></svg>
+    <svg class="edit" width="11" height="11" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
+      <path d="M2 14l1-4L12 1l3 3-9 9zM10 3l3 3"/>
+    </svg>
+  </button>
+  <label for="player-name">DISPLAY NAME
     <input id="player-name" type="text" maxlength="16" placeholder="Default" autocomplete="off" spellcheck="false">
   </label>
-  <button disabled>LOADING CITY…</button>
+  <button class="tool" aria-haspopup="dialog" aria-controls="bindings">
+    <svg viewBox="0 0 26 18" width="26" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="1" y="1" width="24" height="16" rx="1"/><path stroke-dasharray="2 2" d="M4 5h18M4 9h18"/><path d="M8 13h10"/>
+    </svg>
+    CONTROLS
+  </button>
+  <button id="start" disabled>LOADING CITY…</button>
+  <dialog id="wardrobe" aria-labelledby="wardrobe-title">
+    <header><h2 id="wardrobe-title">CUSTOMIZE SUIT</h2><button class="close" aria-label="Close">×</button></header>
+    <div class="fitting">
+      <div class="portrait"><svg viewBox="0 0 48 52" aria-hidden="true"><use href="#helmet"/></svg></div>
+      <div>
+        <fieldset name="suit"><legend>SUIT</legend></fieldset>
+        <fieldset name="neon"><legend>NEON</legend></fieldset>
+      </div>
+    </div>
+    <form method="dialog"><button>DONE</button></form>
+  </dialog>
+  <dialog id="bindings" aria-labelledby="bindings-title">
+    <header><h2 id="bindings-title">CONTROLS</h2><button class="close" aria-label="Close">×</button></header>
+    <div class="controls">
+      <section><h3>ON FOOT</h3>
+        <div class="binding">Move<kbd>WASD / ↑←↓→</kbd></div>
+        <div class="binding">Look<kbd>Mouse</kbd></div>
+        <div class="binding">Sprint<kbd>Shift</kbd></div>
+        <div class="binding">Jump twice<kbd>Space ×2</kbd></div>
+        <div class="binding">Climb<kbd>Hold Space</kbd></div>
+        <div class="binding">Dash<kbd>E</kbd></div>
+        <div class="binding">Zipline<kbd>X</kbd></div>
+      </section>
+      <section><h3>DRIVING</h3>
+        <div class="binding">Enter or exit<kbd>E</kbd></div>
+        <div class="binding">Drive or reverse<kbd>W / S</kbd></div>
+        <div class="binding">Steer<kbd>A / D</kbd></div>
+        <div class="binding">Turbo<kbd>Shift</kbd></div>
+        <div class="binding">Handbrake<kbd>Space</kbd></div>
+        <div class="binding">Look back<kbd>C</kbd></div>
+      </section>
+      <section><h3>SOCIAL</h3>
+        <div class="binding">Chat<kbd>T / Enter</kbd></div>
+        <div class="binding">Emotes<kbd>B</kbd></div>
+      </section>
+      <section><h3>GAME</h3>
+        <div class="binding">Guide<kbd>F</kbd></div>
+        <div class="binding">Respawn<kbd>R</kbd></div>
+        <div class="binding">Sound<kbd>M</kbd></div>
+        <div class="binding">Menu<kbd>Esc</kbd></div>
+      </section>
+    </div>
+  </dialog>
 </div>
-<details open>
-  <summary>CONTROLS</summary>
-  <div class="controls" role="group" aria-label="Game controls">
-    <div class="cluster">
-      <div class="binding">
-        <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><small>or</small><kbd aria-label="Arrow keys">←↑↓→</kbd></span> Move
-      </div>
-      <div class="binding">
-        <svg width="18" height="26" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="1.6" role="img" aria-label="Mouse">
-          <rect x="1.5" y="1.5" width="15" height="23" rx="7.5"/><path d="M9 6v4" stroke-linecap="round"/>
-        </svg> Look
-      </div>
-    </div>
-    <div class="cluster">
-      <div class="binding"><kbd>Shift</kbd> Sprint</div>
-      <div class="binding"><kbd>E</kbd><span class="action">Dash<small>Drive nearby vehicles · Exit</small></span></div>
-      <div class="binding"><kbd>Space</kbd><span class="action">Jump ×2<small>Hold at a wall to climb</small></span></div>
-    </div>
-    <div class="cluster">
-      <div class="binding"><kbd>X</kbd> Zipline</div>
-      <div class="binding"><kbd>F</kbd> Guide</div>
-      <div class="binding"><kbd>R</kbd> Respawn</div>
-      <div class="binding"><kbd>Esc</kbd> Pause</div>
-      <div class="binding"><kbd>M</kbd> Sound</div>
-    </div>
-  </div>
-</details>
 </main>
 <script>
-  const compact = matchMedia('(max-width:760px), (max-height:540px)')
-  const guide = document.querySelector('details')
-  function fitGuide(){ guide.open = !compact.matches }
-  compact.addEventListener('change', fitGuide)
-  fitGuide()
+  for(const trigger of document.querySelectorAll('.entry [aria-controls]')){
+    const panel=document.getElementById(trigger.getAttribute('aria-controls'))
+    trigger.onclick=()=>panel.showModal()
+    panel.querySelector('.close').onclick=()=>panel.close()
+    panel.onclick=event=>{
+      if(event.target!==panel)return
+      const {left,right,top,bottom}=panel.getBoundingClientRect()
+      if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)panel.close()
+    }
+  }
 </script>
-<script type=module>import("./game.js").catch(error=>{console.error(error);document.querySelector("main button").textContent="CITY LOAD FAILED · RELOAD"})</script>
+<script type=module>import("./game.js").catch(error=>{console.error(error);document.querySelector("#start").textContent="CITY LOAD FAILED · RELOAD"})</script>
 </body>
 </html>

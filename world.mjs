@@ -1,3 +1,4 @@
+import {cleanSuit} from './suits.js'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -54,7 +55,7 @@ export function createWorld(solids){
     if(players.size>=capacity)return null
     let id=1
     while(players.has(id))id++
-    const p={id,name:"Player "+id,pos:spawn(id),yaw:Math.PI+.09,pitch:0,flags:0,keys:0,
+    const p={id,suit:0,name:"Player "+id,pos:spawn(id),yaw:Math.PI+.09,pitch:0,flags:0,keys:0,
       inbox:[],tokens:4,refill:time,inputAt:time,credit:.5,seen:0,events:[],revision:0}
     p.drive=createDriving(vehicles,solids,(hit,closing)=>{
       if(p.events.length<6)p.events.push([hit,closing])
@@ -97,6 +98,7 @@ export function createWorld(solids){
   function input(p,msg){
     if(msg?.action==='chat'||msg?.action==='emote')return publish(p,msg)
     if(msg?.action==='rename'){
+      if(msg.suit!==undefined)p.suit=cleanSuit(msg.suit)
       if(typeof msg.name==='string')p.name=cleanName(msg.name)||'Player '+p.id
       return
     }
@@ -165,7 +167,7 @@ export function createWorld(solids){
     for(const other of players.values()){
       const {id,pos,yaw,pitch,flags,drive,revision}=other
       const gesture=other.gesture
-      people.push({id,gesture:gesture&&time-gesture.start<gestureDuration?gesture:undefined,name:other.name,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
+      people.push({id,gesture:gesture&&time-gesture.start<gestureDuration?gesture:undefined,name:other.name,suit:other.suit,x:round(pos.x),y:round(pos.y),z:round(pos.z),yaw,pitch,flags,
         car:vehicles.indexOf(drive.car),revision})
     }
     const cars=[]

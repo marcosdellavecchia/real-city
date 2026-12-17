@@ -9,6 +9,7 @@ import {createDriving} from './driving.js'
 import {createRespawn} from './respawn.js'
 import {installDistricts,installSigns,exploration} from './districts.js'
 import {installSanctuary} from './sanctuary.js'
+import {outfitPicker} from './suits.js'
 import {createRunner} from './runner.js'
 import {createZip,installCrossings,installGrip} from './traversal.js'
 import {installRailway,createRailRide} from './railway.js'
@@ -16,7 +17,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshBVH,acceleratedRaycast} from 'three-mesh-bvh'
-const menu=document.querySelector('main'),button=document.querySelector('button'),hud=document.querySelector('output')
+const menu=document.querySelector('main'),button=document.querySelector('#start'),hud=document.querySelector('output')
 import {installCityLife} from './city-life.js'
 import {installBeacons} from './beacons.js'
 import {createMix} from './sound.js'
@@ -93,6 +94,7 @@ installCrossings(landmarks,solids)
 const zip=createZip()
 const updateGrip=installGrip(landmarks)
 const runner=createRunner(city.scene)
+const suit=outfitPicker(document.querySelector('#outfit'),runner)
 const probe=new V(), direction=new V()
 function handClearance(wrist){
  probe.set(wrist.x,wrist.y,0).applyAxisAngle(up,yaw).add(pos)
@@ -161,6 +163,7 @@ function enterVehicle(vehicle){
  mix?.ignite()
 }
 function onFoot(){
+ city.updateTurbo(0,0,false)
  driving.leave()
  document.body.classList.remove('driving')
  runner.reset()
@@ -226,11 +229,13 @@ function changedPlayer(player){
  }
 }
 function disconnected(full){
+ menu.inert=false
  online=null
  clearInterval(timer)
  audio?.suspend().catch(()=>{})
- if(menu.hidden)pause()
+ if(menu.hidden)openMenu()
  else document.exitPointerLock?.()
+ sanctuary.pause()
  button.disabled=false
  button.textContent=full?'CITY FULL · RETRY':arrival?'CONNECTION LOST · REJOIN':'CITY OFFLINE · RETRY'
  if(arrival)button.onclick=()=>location.reload()
@@ -240,17 +245,19 @@ button.onclick=()=>{
  nameInput.value=name
  nameInput.blur()
  try{localStorage.setItem(nameKey,name)}catch{}
- if(online?.state){online.rename(name);play();return}
+ if(online?.state){online.rename(name,suit());play();return}
  if(online)return
  button.disabled=true
+ menu.inert=true
  button.textContent='JOINING CITY…'
  try{
    online=connectCity({
-     scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,change:changedPlayer,
-     receive:social.receive,
+     scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,suit:suit(),change:changedPlayer,
+     receive:social.receive,menuOpen:()=>!menu.hidden,
      readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
      crash,bump:speed=>mix?.crash(speed,0),
      ready(self){
+       menu.inert=false
        nameInput.placeholder='Player '+self.id
        spawn.set(self.x,self.y,self.z)
        pos.copy(spawn)
@@ -281,10 +288,16 @@ function play(){
  city.params.train.animate=true
  document.body.classList.add("started")
  try{
-   if(!firstLaunch)startAudio()
+   if(!firstLaunch){
+     mix?.menu(false)
+     if(audio?.state==='suspended')audio.resume().catch(console.warn)
+   }
    if(firstLaunch&&updateTrails)mix?.launch()
  }catch(error){console.warn(error)}
- if(!firstLaunch)lock()
+ if(!firstLaunch){
+   online.send()
+   lock()
+ }
 }
 // Correct clock drift along the shortest part of the train loop.
 function cueTrain(time,blend=1){
@@ -295,18 +308,18 @@ function cueTrain(time,blend=1){
    settings.phase=(settings.phase+1+(error-Math.round(error))*blend)%1
  }
 }
-function pause(){
+function openMenu(){
  social.close(false)
  if(!menu.hidden)return
- city.params.train.animate=false
- sanctuary.pause()
- clearInterval(timer)
- audio?.suspend().catch(console.warn)
- keys.clear();online?.send();menu.hidden=false;button.textContent='RESUME  ↗'
+ keys.clear()
+ menu.hidden=false
+ button.textContent='BACK TO CITY  ↗'
+ mix?.menu(true)
+ online?.send()
  document.exitPointerLock?.()
 }
-document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!social.active)pause()}
-window.onblur=pause
+document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!social.active)openMenu()}
+window.onblur=openMenu
 window.addEventListener("pagehide",()=>online?.close())
 document.onmousemove=e=>{
  if(social.active)return
@@ -321,12 +334,18 @@ document.onmousemove=e=>{
  }
 }
 window.onkeyup=e=>{
- if(social.active)return
+ if(!menu.hidden||social.active)return
  keys.delete(e.code)
  if(driving.car)online?.send()
 }
 window.onkeydown=e=>{
- if(!menu.hidden)return
+ if(!menu.hidden){
+   if(e.code==='Escape'&&!e.repeat&&!e.isComposing&&arrival&&online?.state&&!menu.querySelector('dialog[open]')){
+     e.preventDefault()
+     button.click()
+   }
+   return
+ }
  if((social.active||flight>=duration&&!respawn.state.active)&&social.key(e))return
  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
  if(e.repeat)return
@@ -336,7 +355,7 @@ window.onkeydown=e=>{
    mix?.mute(mode)
    audioLabel.textContent='M  /  '+modes[mode]
  }
- if(e.code==='Escape')pause()
+ if(e.code==='Escape')return openMenu()
  if(flight<duration||respawn.state.active)return
  if(e.code==='KeyF')guide.toggle(pos)
  if(e.code==='KeyR'){requestRespawn();return}
@@ -429,7 +448,8 @@ function frame(elapsed){
    updateLife(Math.min(elapsed,.1),pose??city.getCameraPose())
    return
  }
- if(!menu.hidden)return
+ // The menu releases input while the shared city and local physics keep running.
+ if(!online?.state)return
  online.update(Math.min(.075,elapsed),pos)
  if(flight<duration){
    const previous=flight/duration
@@ -491,6 +511,8 @@ function frame(elapsed){
  if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
  let pose
  if(driving.car){
+   const turbo=(held('ShiftLeft')||held('ShiftRight'))&&!held('Space')&&!driving.exiting
+   city.updateTurbo(dt,driving.speed,turbo,reducedMotion?.matches)
    pose=driving.camera(held('KeyC'),reducedMotion?.matches)
    eye.fromArray(pose.position)
    yaw=Math.atan2(eye.x-pose.target[0],eye.z-pose.target[2])

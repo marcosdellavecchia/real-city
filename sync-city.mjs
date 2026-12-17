@@ -18,9 +18,11 @@ mkdirSync('landing', {recursive:true})
 const engine='real-city-option-1-x.js'
 const source=readFileSync(sourcePath(engine),'utf8')
 const anchor='j&&bp(b,p,j,pm),Qf(b,D)'
+const fxaa='Ie=new Cn(om),'
+if(source.split(fxaa).length!==2)throw new Error('Review the game FXAA hook')
 if(source.split(anchor).length!==2 || !source.includes('Ce=Hp(') || !source.includes('Oe=new Io('))
   throw new Error('Review the game camera hook for this landing engine version')
-writeFileSync('landing/'+engine,source.replace(anchor,
+writeFileSync('landing/'+engine,source.replace(fxaa,fxaa+'i.configureFXAA?.(Ie.material),').replace(anchor,
   'j&&bp(b,p,j,pm),j&&i.beforeCityRender?.(b,j,Oe,Ce.darkUniforms,o,t),Qf(b,D)'))
 for (const file of sources) cpSync(sourcePath(file),'landing/'+file)
 for (const file of ['windows-fc5a6871cc6a.webp','ground-3d1f904573ca.webp','billboard-media'])
