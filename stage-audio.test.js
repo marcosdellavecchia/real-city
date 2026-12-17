@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createMix} from './sound.js'
-import {loopSeconds} from './stage-audio.js'
+import {createWorld} from './world.mjs'
+import {stageAudio,songStep,setDuration} from './stage-audio.js'
 
 // Follow the actual Web Audio connections and target gains without speakers.
 test('stage audio follows FX, leaves the city score independent, and rejoins the shared loop',async t=>{
@@ -36,7 +37,7 @@ test('stage audio follows FX, leaves the city score independent, and rejoins the
   await mix.ready
   const visit=(now,x)=>{
     ctx.currentTime=now
-    mix.party(125+now,{x,y:1.6,z:-213},0)
+    mix.party(15+now,{x,y:1.6,z:-213},0)
   }
   visit(0,150)
   visit(1,6)
@@ -44,9 +45,7 @@ test('stage audio follows FX, leaves the city score independent, and rejoins the
   visit(2,6)
   const stage=()=>sources.filter(s=>s.buffer===track)
   const [src]=stage()
-  assert.equal(src.loopEnd,track.duration)
-  assert.equal(loopSeconds,120)
-  assert.equal(src.offset,7)
+  assert.equal(src.offset,17)
   const full=gain(src)
   assert.ok(full>0)
   mix.mute(1)
@@ -60,7 +59,48 @@ test('stage audio follows FX, leaves the city score independent, and rejoins the
   assert.equal(gain(src),0)
   visit(6,150)
   assert.ok(src.stopped)
-  visit(120,6)
-  assert.equal(stage()[1].offset,5)
-  assert.equal(loads,1)
+  visit(10,6)
+  await new Promise(resolve=>setImmediate(resolve))
+  visit(11,6)
+  assert.equal(stage()[1].offset,26)
+  assert.equal(loads,2)
+})
+
+test('one shared opener per city, including late arrivals',()=>{
+  const world=createWorld([]),first=world.join()
+  const {stageOffset}=world.snapshot(first)
+  assert.ok([7.5,120,232.5].includes(stageOffset))
+  assert.equal(world.snapshot(world.join()).stageOffset,stageOffset)
+  assert.equal(world.snapshot(first).stageOffset,undefined)
+})
+
+test('stage preloads, blends all three tracks on the beat and wraps',async()=>{
+  const loads=[],playing=new Map()
+  const param=()=>({setTargetAtTime(v){this.value=v}})
+  const node=()=>({frequency:param(),pan:param(),Q:param(),gain:param(),connect(n){this.out=n;return n}})
+  const ctx={createGain:node,createBiquadFilter:node,createStereoPanner:node,
+    createBufferSource:()=>({...node(),start(now,offset){
+      playing.set(this.buffer,this.out.gain)
+      assert.ok(offset>=0&&offset<120)
+    },stop(){playing.delete(this.buffer)}})}
+  const update=stageAudio(ctx,node(),node(),async (_,file)=>{loads.push(file);return file})
+  async function visit(time){
+    ctx.currentTime=time
+    update(time,{x:6,y:1.65,z:-214},0)
+    await Promise.resolve()
+  }
+  await visit(10)
+  await visit(20)
+  assert.deepEqual(loads,['stage.mp3'])
+  for(let i=1;i<=3;i++){
+    await visit(i*songStep-18)
+    assert.equal(loads.length,i+1)
+    await visit(i*songStep+3.75)
+    assert.equal(playing.size,2)
+    for(const param of playing.values())assert.ok(Math.abs(param.value-Math.SQRT1_2)<.0001)
+    await visit(i*songStep+8)
+    assert.equal(playing.size,1)
+  }
+  assert.equal(setDuration,337.5)
+  assert.deepEqual(loads,['stage.mp3','stage-laser.mp3','stage-exit.mp3','stage.mp3'])
 })

@@ -113,7 +113,7 @@ function detach(){
 const runner=createRunner(city.scene)
 const wardrobe=outfitPicker(document.querySelector('#outfit'),runner)
 const suit=wardrobe.value
-let unlockUntil=0
+let unlockUntil=0,stageOffset=0
 const probe=new V(), direction=new V()
 function handClearance(wrist){
  probe.set(wrist.x,wrist.y,0).applyAxisAngle(up,yaw).add(pos)
@@ -201,7 +201,7 @@ function updateSound(){
    distance=d
    pan=(offset.x*Math.cos(yaw)-offset.z*Math.sin(yaw))/Math.max(15,d)
  }
- if(party)mix.party(online.time,eye,yaw)
+ if(party)mix.party(online.time+stageOffset,eye,yaw)
  mix.traffic(...life.trafficSound(eye,yaw))
  mix.drive(driving.car?driving.speed:null,held('Space')||driving.car?.skidding,
    held('KeyW')||held('ArrowUp')||held('KeyS')||held('ArrowDown'),driving.car?.type)
@@ -279,6 +279,7 @@ button.onclick=()=>{
      readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)],
      crash,bump:speed=>mix?.crash(speed,0),
      ready(self){
+       stageOffset=online.state.stageOffset??0
        menu.inert=false
        nameInput.placeholder='Player '+self.id
        spawn.set(self.x,self.y,self.z)
@@ -490,7 +491,7 @@ function updateLife(dt,pose){
  life.update(dt,viewer,forward,null,!!online?.state,road.visible)
  if(party&&online?.state){
    const time=online.time
-   party(time,viewer,online.state.people,pos,!!reducedMotion?.matches)
+   party(time+stageOffset,viewer,online.state.people,pos,!!reducedMotion?.matches)
    if(!wardrobe.earned&&!driving.car&&onFloor(pos)&&online.gesture?.name==='Dance'&&time-online.gesture.start<gestureDuration){
      wardrobe.unlock()
      mix?.discover(false)

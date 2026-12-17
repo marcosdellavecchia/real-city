@@ -16,7 +16,7 @@ The server assigns temporary player numbers, validates movement range and speed,
 
 Look left from the starting rooftop for the floating REAL logo. The party is across the avenue at street level. Dance on the luminous floor with **B** then **4** to unlock Founders Violet. Select it under **Esc → Customize suit**. This cosmetic unlock is saved in the current browser. It is independent of the referral program.
 
-Press **E** at the Bring Your Crew terminal to open the [REAL referral dashboard](https://app.real.xyz/rewards) in a separate tab. The 128 BPM stage edit of “EDM Detection Mode” by Kevin MacLeod follows the multiplayer clock. The stage speakers stay audible nearby in **FX only** mode. **Muted** silences them. See [audio credits](SOUND-CREDITS.md).
+Press **E** at the Bring Your Crew terminal to open the [REAL referral dashboard](https://app.real.xyz/rewards) in a separate tab. The DJ rotates through three 128 BPM tracks by Kevin MacLeod with four-bar crossfades. Each fresh city picks an opening track, and everyone hears the same point in the set. The stage speakers stay audible nearby in **FX only** mode. **Muted** silences them. See [audio credits](SOUND-CREDITS.md).
 
 Set `partyEnabled` to `false` in `party.js` and redeploy both the frontend and multiplayer server to remove the venue and its collision geometry. The city model stays unchanged and unlocked suits remain available.
 

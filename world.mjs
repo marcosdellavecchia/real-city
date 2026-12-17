@@ -1,3 +1,4 @@
+import {openingOffset} from './stage-audio.js'
 import {partyColliders} from './party.js'
 import {cleanSuit} from './suits.js'
 import {readFileSync} from 'node:fs'
@@ -42,6 +43,7 @@ export function createWorld(solids){
   const {vehicles,fleet}=createFleet()
   const physics={drivers,moving}
   const traffic=createDriving(vehicles,solids,undefined,physics)
+  const stageOffset=openingOffset()
   let time=0
   advanceFleet(vehicles,fleet,0,0,[])
   for(const solid of solids){
@@ -192,6 +194,7 @@ export function createWorld(solids){
       crashes:p.events.splice(0),fallen:fallen.slice(p.seen)}
     if(p.drive.car)state.drive={...p.drive.motionState(),exiting,keys:p.keys,ack:p.ack,age:time-p.inputAt}
     if(p.inbox.length)state.messages=p.inbox.splice(0)
+    if(!p.initialized)state.stageOffset=stageOffset
     p.bump=0;p.seen=fallen.length;p.initialized=true
     return state
   }
