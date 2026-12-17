@@ -7,11 +7,11 @@ import {controls} from './protocol.js'
 export function createPrediction(solids){
   const sim=createDriving([],solids,undefined,{preview:true})
   const pos=new Vector3(),history=[]
-  let seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
+  let offset,seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
   const held=key=>+(!!(mask&controls[key]))
   function reset(){
     sim.leave()
-    shadow=previous=undefined
+    offset=shadow=previous=undefined
     history.length=0
     dx=dz=dyaw=0
   }
@@ -55,7 +55,17 @@ export function createPrediction(solids){
       const first=history[0]
       // The server has already simulated 'age' seconds of the acked input.
       // Use the local send time so the two machines need no shared clock.
-      const start=first?.seq===base.ack?first.time+base.age:first?.time
+      let start=first?.time
+      if(first?.seq===base.ack){
+        // Travel time varies even on a straight road. One noisy ack should
+        // never move the replay clock forward or back by an entire frame.
+        const sample=first.time+base.age-state.time
+        if(!continuous||offset===undefined||Math.abs(sample-offset)>.25)offset=sample
+        else if(base.ack!==previous.ack){
+          offset+=Math.max(-.002,Math.min(.002,(sample-offset)*.075))
+        }
+        start=state.time+offset
+      }
       cursor=Math.max(end-.35,Math.min(end,start??received))
       replay(end,base.ack)
       dx+=x-shadow.x

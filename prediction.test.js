@@ -81,3 +81,23 @@ test('stalls bound speculation and a confirmed impact clears positional drift',(
   prediction.update(2,2,car,hit)
   assert.equal(car.x,-46)
 })
+
+test('uneven input delivery keeps straight-line motion close to the speedometer',()=>{
+  const {w,p,car}=setup(),prediction=createPrediction([])
+  const inputs=[],snapshots=[],delay=[6,7,6,5,7,5]
+  let packet=w.snapshot(p),received=0
+  for(let i=0;i<=140;i++){
+    const now=i/60
+    if(i%3===0){
+      const arrival=i+delay[(i/3)%delay.length]
+      inputs[arrival]={revision:1,keys:1,seq:prediction.record(now,1)}
+    }
+    if(i)w.tick(1/60)
+    if(inputs[i])w.input(p,inputs[i])
+    if(i%3===0)snapshots[i+6]=w.snapshot(p)
+    if(snapshots[i]){packet=snapshots[i];received=now}
+    const x=car.x
+    prediction.update(now,received,car,packet)
+    if(i>36)assert.ok(Math.abs((car.x-x)*60-prediction.speed)<1)
+  }
+})
