@@ -1,0 +1,78 @@
+import {Vector3} from 'three'
+import {createDriving} from './driving.js'
+import {controls} from './protocol.js'
+
+// Only simulate the driver's car against static geometry. Shared traffic,
+// vehicle transfers and destructible props always come from the server.
+export function createPrediction(solids){
+  const sim=createDriving([],solids,undefined,{preview:true})
+  const pos=new Vector3(),history=[]
+  let seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
+  const held=key=>+(!!(mask&controls[key]))
+  function reset(){
+    sim.leave()
+    shadow=previous=undefined
+    history.length=0
+    dx=dz=dyaw=0
+  }
+  function record(time,keys,action){
+    history.push({seq:++seq,time,keys,exit:action==='exit'})
+    if(history.length>80)history.shift()
+    return seq
+  }
+  function advance(end){
+    if(end>cursor)sim.advance(end-cursor,pos,held)
+    cursor=end
+  }
+  function replay(end,ack){
+    for(const cmd of history){
+      if(cmd.seq<=ack||cmd.time>end||(!cmd.exit&&cmd.keys===mask))continue
+      advance(Math.max(cursor,cmd.time))
+      mask=cmd.keys
+      if(cmd.exit)sim.requestExit()
+    }
+    advance(end)
+  }
+  function update(now,received,car,state){
+    const base=state.drive
+    const end=Math.min(now,received+.35)
+    const dt=end-cursor
+    const continuous=shadow&&dt>=0&&dt<.35
+    if(!shadow){
+      shadow={type:car.type,...base}
+      sim.enter(shadow,pos)
+    }
+    if(continuous){
+      // Integrate this frame before measuring correction error. Smoothing
+      // the entire displacement here would also delay steering and throttle.
+      replay(end,previous.ack)
+    }
+    if(base!==previous||!continuous){
+      const x=shadow.x,z=shadow.z,yaw=shadow.yaw
+      sim.restoreMotion(base,pos)
+      mask=base.keys
+      while(history.length&&history[0].seq<base.ack)history.shift()
+      const first=history[0]
+      // The server has already simulated 'age' seconds of the acked input.
+      // Use the local send time so the two machines need no shared clock.
+      const start=first?.seq===base.ack?first.time+base.age:first?.time
+      cursor=Math.max(end-.35,Math.min(end,start??received))
+      replay(end,base.ack)
+      dx+=x-shadow.x
+      dz+=z-shadow.z
+      dyaw+=yaw-shadow.yaw
+      if(!continuous||state.bump||state.crashes?.length||Math.hypot(dx,dz)>4||Math.abs(dyaw)>.65)dx=dz=dyaw=0
+      previous=base
+    }
+    const decay=continuous?Math.exp(-dt*16):0
+    dx*=decay
+    dz*=decay
+    dyaw*=decay
+    car.x=shadow.x+dx
+    car.y=shadow.y
+    car.z=shadow.z+dz
+    car.yaw=shadow.yaw+dyaw
+    car.skidding=shadow.skidding??car.skidding
+  }
+  return {record,update,reset,get speed(){return sim.speed}}
+}

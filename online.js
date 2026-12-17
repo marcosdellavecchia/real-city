@@ -1,3 +1,4 @@
+import {createPrediction} from './prediction.js'
 import {nameplate} from './nameplate.js'
 import * as T from 'three'
 import {createRunner} from './runner.js'
@@ -65,18 +66,28 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
   function rename(value){
     if(socket.readyState===1)socket.send(JSON.stringify({action:'rename',name:value}))
   }
-  socket.onopen=()=>rename(name)
+  const prediction=createPrediction(solids)
+  let ping,probe=0
+  function measure(){
+    probe=performance.now()
+    socket.send(JSON.stringify({ping:probe}))
+  }
+  socket.onopen=()=>{rename(name);measure()}
   let state,self,last=performance.now(),sent=0,message='',until=0
   const watchdog=setInterval(()=>{
     if(performance.now()-last>10000)socket.close()
-    else if(self&&performance.now()-sent>1000)send()
+    else if(socket.readyState===1){
+      if(performance.now()-probe>=2000)measure()
+      if(self&&performance.now()-sent>1000)send()
+    }
   },1000)
   function send(action,vehicle){
     if(!self||socket.readyState!==1||socket.bufferedAmount>32000)return
     let mask=0
     for(const key of keys)mask|=controls[key]||0
-    socket.send(JSON.stringify({revision:self.revision,pose:readPose(),keys:mask,action,vehicle}))
     sent=performance.now()
+    const seq=self.car>=0?prediction.record(sent/1000,mask,action):undefined
+    socket.send(JSON.stringify({revision:self.revision,pose:readPose(),keys:mask,action,vehicle,seq}))
   }
   socket.onclose=e=>{
     clearInterval(watchdog)
@@ -85,9 +96,15 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     closed(e.code===4001)
   }
   socket.onmessage=e=>{
+    const packet=JSON.parse(e.data)
+    if(Number.isFinite(packet.pong)){
+      const sample=performance.now()-packet.pong
+      ping=ping===undefined?sample:ping*.75+sample*.25
+      return
+    }
     last=performance.now()
     const first=!state,previous=self
-    state=JSON.parse(e.data)
+    state=packet
     self=state.people.find(p=>p.id===state.id)
     for(const p of state.people){
       if(p===self)continue
@@ -103,7 +120,7 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
       peer.dispose();peers.delete(id)
       message=peer.name+' LEFT';until=last+2200
     }
-    const label=self.name+'   /   '+state.people.length+' OF '+capacity+' ONLINE'
+    const label=self.name+'   /   '+state.people.length+' OF '+capacity+' ONLINE'+(ping===undefined?'':'   ·   '+Math.round(ping)+' ms')
     const event=typeof message==='number'?peers.get(message)?.name+' JOINED':message
     const text=last<until?label+'   ·   '+event:label
     if(status.textContent!==text)status.textContent=text
@@ -115,25 +132,31 @@ export function connectCity({scene,vehicles,solids,keys,name,ready,closed,change
     for(const [id,x,y,z,yaw,claimed,driven,skidding,waiting] of state.cars){
       const v=vehicles[id]
       v.goal={x,y,z,yaw}
-      if(first||v.driven!==!!driven||Math.hypot(x-v.x,z-v.z)>8)Object.assign(v,v.goal)
+      if(first||v.driven!==!!driven||(id!==self.car||!state.drive)&&Math.hypot(x-v.x,z-v.z)>8)Object.assign(v,v.goal)
       v.claimed=!!claimed;v.driven=!!driven;v.skidding=!!skidding;v.waiting=!!waiting
     }
+    if(first||self.revision!==previous.revision)prediction.reset()
     if(first)ready(self)
-    else if(self.revision!==previous.revision)change(self)
+    else if(self.revision!==previous.revision){
+      change(self)
+      if(self.car>=0)send()
+    }
   }
   const clock=()=>state.time+Math.min(.15,(performance.now()-last)/1000)
   function update(dt,pos){
     if(!state)return
     if(performance.now()-sent>=45)send()
+    const local=state.drive&&vehicles[self.car]
+    if(local)prediction.update(performance.now()/1000,last/1000,local,state)
     const k=1-Math.exp(-dt*24)
     for(const v of vehicles){
       const g=v.goal
-      if(!g)continue
+      if(!g||v===local)continue
       v.x+=(g.x-v.x)*k;v.y+=(g.y-v.y)*k;v.z+=(g.z-v.z)*k
       v.yaw+=Math.atan2(Math.sin(g.yaw-v.yaw),Math.cos(g.yaw-v.yaw))*k
     }
     const time=clock()
     for(const p of state.people)peers.get(p.id)?.draw(dt,p,pos,time)
   }
-  return {update,send,rename,publish,get gesture(){return self?.gesture},get state(){return state},get time(){return clock()},close(){socket.close()}}
+  return {update,send,rename,publish,get predictedSpeed(){return state?.drive?prediction.speed:undefined},get gesture(){return self?.gesture},get state(){return state},get time(){return clock()},close(){socket.close()}}
 }

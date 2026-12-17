@@ -72,6 +72,10 @@ export function hostCity(solids,origin=process.env.CITY_ORIGIN){
       if(binary||budget<0)return socket.close(1008)
       let msg
       try{msg=JSON.parse(data)}catch{return socket.close(1007)}
+      if(Number.isFinite(msg?.ping)){
+        socket.send(JSON.stringify({pong:msg.ping}))
+        return
+      }
       world.input(p,msg)
     })
     socket.on('close',()=>{

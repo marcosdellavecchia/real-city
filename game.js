@@ -42,6 +42,8 @@ scene.traverse(m=>{
 })
 const ray=new T.Raycaster(),down=new V(0,-1,0),up=new V(0,1,0)
 ray.firstHitOnly=true
+// Match the shared street geometry before adding client-only traversal details.
+const streetSolids=solids.filter(m=>m.bounds.min.y<12)
 let nearby=solids
 function cast(p,d,len){
  ray.set(p,d);ray.far=len
@@ -56,9 +58,11 @@ landmarks.visible=false
 city.scene.add(landmarks)
 const districtSolids=[]
 const districts=installDistricts(landmarks,districtSolids,(x,z)=>300-cast(new V(x,300,z),down,310))
-const sanctuary=installSanctuary(landmarks,districtSolids)
+const sanctuarySolids=[]
+const sanctuary=installSanctuary(landmarks,sanctuarySolids)
+streetSolids.push(...sanctuarySolids)
 const life=installCityLife(city.scene,solids,districts.sites)
-solids.push(...districtSolids)
+solids.push(...districtSolids,...sanctuarySolids)
 installSigns(landmarks,solids,districts.sites)
 const districtPanel=document.querySelector('#district')
 const guide=exploration(districts.sites,districtPanel,showDiscovery)
@@ -241,7 +245,7 @@ button.onclick=()=>{
  button.textContent='JOINING CITY…'
  try{
    online=connectCity({
-     scene:city.scene,vehicles:life.vehicles,solids,keys,name,change:changedPlayer,
+     scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,change:changedPlayer,
      receive:social.receive,
      readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*zip.active],
      crash,bump:speed=>mix?.land(Math.min(30,speed)),
@@ -468,7 +472,7 @@ function frame(elapsed){
  if(driving.car){
    const car=driving.car
    pos.set(car.x,car.y,car.z)
-   driving.follow(dt,online.state)
+   driving.follow(dt,online.state,online.predictedSpeed)
  }else if(zip.active){
    dash-=dt
    zip.advance(dt,pos,vel)

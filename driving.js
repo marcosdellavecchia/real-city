@@ -256,7 +256,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
       }
       break
     }
-    if(hits.length){
+    if(hits.length&&!world?.preview){
       for(const prop of hits)prop.knockDown(Math.atan2(-vz,vx),Math.hypot(vx,vz))
       if(v===car)speed*=.91
       else{motion.vx*=.91;motion.vz*=.91}
@@ -342,6 +342,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     const groundY=(floor(car.x+front,car.z+side)+floor(car.x-front,car.z-side))*.5
     car.y=damp(car.y??0,groundY,26,dt)
     pos.set(car.x,car.y,car.z)
+    if(world?.preview)return
     trackCamera(dt)
     if(exiting&&Math.hypot(speed,lateral)<1)tryExit(pos)
   }
@@ -397,9 +398,23 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
       readVelocity(motion)
       if(closing>2)onCrash(hit,closing)
     },
-    // In network play the chase camera follows the server's car pose.
-    follow(dt,state){
+    motionState(){
+      const {x,y,z,yaw}=car
+      return {x,y:y??0,z,yaw,speed,lateral,spinOut,steer,slip}
+    },
+    restoreMotion(state,pos){
+      const {x,y,z,yaw}=state
+      Object.assign(car,{x,y,z,yaw})
+      pos.set(x,y,z)
       speed=state.speed
+      lateral=state.lateral
+      spinOut=state.spinOut
+      steer=state.steer
+      slip=state.slip
+      exiting=state.exiting
+    },
+    follow(dt,state,localSpeed=state.speed){
+      speed=localSpeed
       exiting=state.exiting
       blocked=state.blocked
       kick*=Math.exp(-dt*8)

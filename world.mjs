@@ -111,6 +111,7 @@ export function createWorld(solids){
     }
     if(p.drive.car){
       p.keys=Number.isInteger(msg.keys)?msg.keys&63:0
+      p.ack=Number.isSafeInteger(msg.seq)?msg.seq:0
       p.inputAt=time
       if(msg.action==='exit')p.drive.requestExit()
       return
@@ -132,6 +133,8 @@ export function createWorld(solids){
       if(!car||car.driven||p.drive.candidate(p.pos)!==car)return
       p.drive.enter(car,p.pos)
       drivers.set(car,p.drive)
+      p.ack=0
+      p.inputAt=time
       p.flags=p.keys=0
       p.revision++
     }
@@ -174,6 +177,7 @@ export function createWorld(solids){
     const {speed,exiting,blocked}=p.drive
     const state={time,id:p.id,people,cars,speed,exiting,blocked,bump:p.bump,
       crashes:p.events.splice(0),fallen:fallen.slice(p.seen)}
+    if(p.drive.car)state.drive={...p.drive.motionState(),exiting,keys:p.keys,ack:p.ack,age:time-p.inputAt}
     if(p.inbox.length)state.messages=p.inbox.splice(0)
     p.bump=0;p.seen=fallen.length;p.initialized=true
     return state
