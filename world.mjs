@@ -29,10 +29,10 @@ export async function streets(){
 }
 
 const round=n=>Math.round(n*100)/100
-// Ten clear spots on the original rooftop, starting at the landing pose.
+// Four rows between the parapets, starting at the original landing pose.
 function spawn(id){
   const i=id-1
-  return new T.Vector3(-46+[0,1.2,2.4,3.6,-1.15][i%5],53.178,-264+Math.floor(i/5)*1.65)
+  return new T.Vector3(-46+(i%5)*1.2,53.178,-264+Math.floor(i/5)*1.05)
 }
 
 export function createWorld(solids){

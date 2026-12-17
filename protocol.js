@@ -1,4 +1,4 @@
-export const capacity=10
+export const capacity=20
 export const grappleRange=125
 export const controls={KeyW:1,ArrowUp:1,KeyS:2,ArrowDown:2,KeyA:4,ArrowLeft:4,
   KeyD:8,ArrowRight:8,Space:16,ShiftLeft:32,ShiftRight:32}

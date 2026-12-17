@@ -1,6 +1,6 @@
 # REAL City
 
-Use Node 22 or newer. Run `npm ci` and `npm start`, then open http://127.0.0.1:8090 in a desktop WebGL 2 browser. Enter an optional display name of up to 16 characters. Press Escape to change your name or outfit, then select Back to City. The browser remembers your choice. Press Start Game to join the one shared city. Up to ten browsers can play at once. An empty city starts with its first player and resets when the last connection closes. The city stays live in the menu. Your character stops receiving movement input and your vehicle brakes. Close the tab to leave.
+Use Node 22 or newer. Run `npm ci` and `npm start`, then open http://127.0.0.1:8090 in a desktop WebGL 2 browser. Enter an optional display name of up to 16 characters. Press Escape to change your name or outfit, then select Back to City. The browser remembers your choice. Press Start Game to join the one shared city. Up to 20 players can play at once. An empty city starts with its first player and resets when the last connection closes. The city stays live in the menu. Your character stops receiving movement input and your vehicle brakes. Close the tab to leave.
 
 For a LAN playtest use `HOST=0.0.0.0 npm start` and open the host computer’s LAN address on port 8090 on each device. Test the simulation and socket admission with `npm test`.
 

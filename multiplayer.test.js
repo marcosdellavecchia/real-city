@@ -6,7 +6,7 @@ import {hostCity} from './server.mjs'
 import {createWorld,streets} from './world.mjs'
 import {capacity} from './protocol.js'
 
-test('ten live clients see each other, enforce capacity and reuse a departed slot',{timeout:10000},async t=>{
+test(`${capacity} live clients see each other, enforce capacity and reuse a departed slot`,{timeout:10000},async t=>{
   const server=hostCity([])
   const sockets=[]
   t.after(()=>{
@@ -24,10 +24,18 @@ test('ten live clients see each other, enforce capacity and reuse a departed slo
     const [data]=await once(socket,'message')
     return JSON.parse(data)
   }
+  const spawns=new Set()
   for(let i=1;i<=capacity;i++){
     const state=await snapshot(connect())
     assert.equal(state.id,i)
     assert.equal(state.people.length,i)
+    const {x,y,z}=state.people.find(p=>p.id===i)
+    assert.ok([x,y,z].every(Number.isFinite))
+    spawns.add([x,y,z].join(','))
+  }
+  assert.equal(spawns.size,capacity)
+  for(const state of await Promise.all(sockets.map(snapshot))){
+    assert.equal(state.people.length,capacity)
   }
   assert.equal((await once(connect(),'close'))[0],4001)
   sockets[1].send(JSON.stringify({revision:0,pose:[-45,55,-264,1,.4,2]}))
