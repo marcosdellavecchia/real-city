@@ -1,4 +1,4 @@
-import {speechBubble} from './bubbles.js'
+import {speechBubble,labelMaterial} from './bubbles.js'
 import * as T from 'three'
 
 // Allocate the speech sprite only after this peer speaks.
@@ -16,9 +16,8 @@ export function nameplate(scene,id){
   canvas.width=768
   canvas.height=72
   const ctx=canvas.getContext('2d')
-  const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace
-  const material=new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false})
+  const material=labelMaterial(canvas)
+  const {map}=material
   const tag=new T.Sprite(material)
   tag.name='Player tag '+id
   tag.visible=false
@@ -28,7 +27,7 @@ export function nameplate(scene,id){
   function rename(name){
     if(current===name)return
     current=name
-    const font='700 36px system-ui, sans-serif'
+    const font='700 38px system-ui, sans-serif'
     ctx.font=font
     width=Math.ceil(Math.min(590,ctx.measureText(name).width))+132
     ctx.clearRect(0,0,canvas.width,canvas.height)
@@ -40,9 +39,9 @@ export function nameplate(scene,id){
     ctx.fillStyle='#f3fbff'
     ctx.textBaseline='middle'
     ctx.fillText(name,24,36,590)
-    ctx.fillStyle='#96bde8'
-    ctx.font='bold 26px monospace'
-    ctx.fillText('#'+id,width-76,37)
+    ctx.fillStyle='#bddcff'
+    ctx.font='bold 28px monospace'
+    ctx.fillText('#'+id,width-78,37)
     map.needsUpdate=true
   }
   function update(name,point,distance,height){
@@ -50,7 +49,9 @@ export function nameplate(scene,id){
     if(!tag.visible){bubble?.update(tag,distance);return}
     rename(name)
     tag.position.set(point.x,point.y+height,point.z)
-    const size=Math.min(.0374*distance,1.375)
+    // Keep nearby text legible on smaller displays and cap its world size at range.
+    const scale=T.MathUtils.clamp(42/innerHeight,.043,.052)
+    const size=scale*Math.min(distance,37)
     tag.scale.set(size*width/72,size,1)
     bubble?.update(tag,distance)
     material.opacity=1-T.MathUtils.smoothstep(distance,40,62)

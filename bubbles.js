@@ -22,19 +22,31 @@ export function wrapSpeech(text,measure,limit=800){
   return lines
 }
 
+// Keep depth testing and smooth mip transitions, but sample a slightly
+// sharper level before the city's antialiasing pass softens small strokes.
+export function labelMaterial(canvas){
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  const material=new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false,fog:false})
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+      'diffuseColor *= texture2D(map, vMapUv, -0.65);')
+  }
+  return material
+}
+
 export function speechBubble(scene,id){
   const canvas=document.createElement('canvas')
   canvas.width=864
   canvas.height=240
   const ctx=canvas.getContext('2d')
-  const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace
-  const material=new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false})
+  const material=labelMaterial(canvas)
+  const {map}=material
   const bubble=new T.Sprite(material)
   bubble.name='Chat bubble '+id
   bubble.visible=false
   scene.add(bubble)
-  const font='600 36px system-ui, sans-serif'
+  const font='700 38px system-ui, sans-serif'
   let expires=0,w,h
   function say(text){
     ctx.font=font
@@ -67,7 +79,7 @@ export function speechBubble(scene,id){
     bubble.position.copy(tag.position)
     const unit=tag.scale.y/72
     bubble.scale.set(w*unit,h*unit,1)
-    bubble.center.y=-78/h
+    bubble.center.y=-81/h
     material.opacity=T.MathUtils.smoothstep(left,0,.42)*(1-T.MathUtils.smoothstep(distance,24,36))
   }
   function dispose(){
