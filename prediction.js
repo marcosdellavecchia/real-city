@@ -7,11 +7,12 @@ import {controls} from './protocol.js'
 export function createPrediction(solids){
   const sim=createDriving([],solids,undefined,{preview:true})
   const pos=new Vector3(),history=[]
-  let recovering=false,frameTime,offset,seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
+  let recovering=false,frameTime,offset,transit,fresh,seen
+  let seq=0,shadow,previous,cursor,mask,dx=0,dz=0,dyaw=0
   const held=key=>+(!!(mask&controls[key]))
   function reset(){
     sim.leave()
-    offset=shadow=previous=undefined
+    offset=transit=seen=shadow=previous=undefined
     history.length=0
     recovering=false
     dx=dz=dyaw=0
@@ -36,7 +37,20 @@ export function createPrediction(solids){
   }
   function update(now,received,car,state){
     const base=state.drive
-    const end=Math.min(now,received+.35)
+    // WebSockets deliver in order. After a network stall the first packets
+    // may describe the road seconds ago. Compare elapsed time on both clocks
+    // and let the queue drain before using a snapshot for reconciliation.
+    if(seen!==state.drive){
+      seen=state.drive
+      const delay=received-state.time
+      if(transit===undefined||received-fresh>2.5)transit=delay
+      if(delay-transit<.12){
+        transit=Math.min(delay,transit+.001)
+        fresh=received
+      }else recovering=true
+    }
+    const stale=received!==fresh
+    const end=Math.min(now,fresh+2.5)
     // When packets resume after the prediction limit, the simulation clock
     // catches up all at once. Only advance the displayed pose by one frame.
     const dt=now-frameTime
@@ -52,7 +66,7 @@ export function createPrediction(solids){
       // the entire displacement here would also delay steering and throttle.
       replay(Math.min(end,cursor+dt),previous.ack)
     }
-    if(base!==previous||!continuous){
+    if((base!==previous&&!stale)||!continuous){
       const x=shadow.x,z=shadow.z,yaw=shadow.yaw
       sim.restoreMotion(base,pos)
       mask=base.keys
@@ -80,9 +94,9 @@ export function createPrediction(solids){
       previous=base
     }
     const error=Math.hypot(dx,dz)
-    if(error<.25)recovering=false
+    if(!stale&&error<.25)recovering=false
     let decay=continuous?Math.exp(-dt*16):0
-    if(recovering)decay=Math.max(decay,1-dt*12/error)
+    if(recovering&&error>0)decay=Math.max(decay,1-dt*12/error)
     dx*=decay
     dz*=decay
     dyaw*=decay

@@ -71,14 +71,15 @@ test('stalls bound speculation and a confirmed impact clears positional drift',(
   const packet=w.snapshot(p)
   prediction.record(0,1)
   prediction.update(0,0,car,packet)
-  prediction.update(.35,0,car,packet)
+  for(let i=1;i<=150;i++)prediction.update(i/60,0,car,packet)
   const x=car.x
-  prediction.update(2,0,car,packet)
+  prediction.update(2.65,0,car,packet)
   assert.equal(car.x,x)
   const hit=w.snapshot(p)
   hit.bump=10
-  hit.drive.ack=prediction.record(2,0)
-  prediction.update(2,2,car,hit)
+  hit.drive.ack=prediction.record(2.7,0)
+  hit.time=2.7
+  prediction.update(2.7,2.7,car,hit)
   assert.equal(car.x,-46)
 })
 
@@ -114,7 +115,33 @@ test('a half-second snapshot outage does not teleport the car on recovery',()=>{
     }
     const x=car.x
     prediction.update(now,received,car,packet)
+    if(i>78)assert.ok(car.x-x>.25)
     assert.ok(car.x-x<.8,'excessive movement on frame '+i)
   }
   assert.ok(Math.abs(car.x-p.drive.car.x)<.05)
+})
+
+test('a 2.1 s gap and queued packets allow continuous throttle, steering and braking',()=>{
+  const {w,p,car}=setup(),prediction=createPrediction([])
+  const queue=[]
+  let packet=w.snapshot(p),received=0
+  for(let i=0;i<200;i++){
+    const now=i/60
+    if(i)w.tick(1/60)
+    if(i%3===0){
+      const keys=i<60?1:i<72?5:i<93?16:1
+      w.input(p,{revision:1,keys,seq:prediction.record(now,keys)})
+      queue.push(w.snapshot(p))
+    }
+    if(i<30||i>=156){
+      // Old snapshots arrive in batches over several render frames.
+      for(let j=0;j<5&&queue.length;j++){packet=queue.shift();received=now}
+    }
+    const x=car.x
+    prediction.update(now,received,car,packet)
+    if(i===63)assert.ok(car.yaw>.001)
+    if(i===90)assert.ok(prediction.speed<8)
+    if(i>30)assert.ok(car.x-x>.025&&car.x-x<.65,'unexpected motion on frame '+i)
+  }
+  assert.ok(Math.hypot(car.x-p.drive.car.x,car.z-p.drive.car.z)<.05)
 })
