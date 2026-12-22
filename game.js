@@ -1,3 +1,4 @@
+import {followCamera} from './follow-camera.js'
 import {createNavigator} from './navigator.js'
 import {createParkour} from './parkour.js'
 import {installRush,launchLane} from './rush.js'
@@ -110,11 +111,16 @@ const lightBridges=installCrossings(landmarks,solids)
 const grapple=createGrapple(solids),cable=createCable(city.scene)
 const reticle=document.querySelector('body > i')
 let missUntil=0,nextProbe=0
+const follow=followCamera(cast)
+const aimPoint=new V()
+function grappleTarget(){
+ return follow.external?grapple.sight(follow.camera,follow.ray,eye,aimPoint):target
+}
 function updateAim(){
  const now=performance.now()
  if(now<nextProbe&&!grapple.anchor)return
  nextProbe=now+90
- const state=grapple.anchor?'pulling':canGrapple()&&grapple.canAim(eye,target)?'ready':''
+ const state=grapple.anchor?'pulling':canGrapple()&&grapple.canAim(eye,grappleTarget())?'ready':''
  if(reticle.className!==state)reticle.className=state
 }
 function detach(){
@@ -123,6 +129,27 @@ function detach(){
 }
 const parkour=createParkour(cast),move=parkour.state
 const runner=createRunner(city.scene)
+const shadow=new T.Mesh(new T.PlaneGeometry(1.18,1.36).rotateX(-Math.PI/2),
+ new T.ShaderMaterial({
+   transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
+   vertexShader:`varying vec2 v;
+     void main(){v=2.*uv-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 v;uniform float strength;
+     void main(){gl_FragColor=vec4(.002,.004,.012,strength*(1.-smoothstep(.0,1.,dot(v,v))));}`
+ }))
+shadow.visible=false
+city.scene.add(shadow)
+function updateShadow(){
+ shadow.visible=follow.external&&!driving.car&&!ride.active
+ if(!shadow.visible)return
+ shadow.position.copy(pos).y+=.28
+ const floor=Math.max(0,shadow.position.y-cast(shadow.position,down,2.28))
+ const gap=pos.y-floor
+ shadow.visible=gap<2&&gap>-.08
+ shadow.position.y=floor+.025
+ shadow.rotation.y=yaw
+ shadow.material.uniforms.strength.value=.66*(1-Math.max(0,gap)/2)
+}
 const wardrobe=outfitPicker(document.querySelector('#outfit'),runner)
 const suit=wardrobe.value
 let unlockUntil=0,stageOffset=0,swingMiss=false
@@ -197,6 +224,7 @@ function enterVehicle(vehicle){
  mix?.ignite()
 }
 function onFoot(){
+ follow.reset()
  city.updateTurbo(0,0,false)
  driving.leave()
  document.body.classList.remove('driving')
@@ -226,11 +254,17 @@ function updateSound(){
 // Keep the landing shot intact until the first launch. Pause freezes the flight.
 const eye=new V(), target=new V(), rotation=new T.Euler(0,0,0,'YXZ')
 let fov=78
-function playerPose(){
+const lens=new V()
+function playerPose(dt=0){
  eye.copy(pos).y+=1.65+(reducedMotion?.matches?0:runner.motion.eyeY)
  rotation.set(T.MathUtils.clamp(pitch+respawn.state.pitch+impact.motion.pitch,-1.54,1.54),yaw,0,'YXZ')
- target.set(0,0,-1).applyEuler(rotation).add(eye)
- return {position:eye.toArray(),target:target.toArray(),fov:fov+impact.motion.fov}
+ lens.set(0,0,-1).applyEuler(rotation)
+ target.copy(lens).add(eye)
+ const view=fov+impact.motion.fov
+ if(!dt)return {position:eye.toArray(),target:target.toArray(),fov:view}
+ const pose=follow.pose(eye,lens,yaw,view,dt,reducedMotion?.matches)
+ runner.exterior(follow.external)
+ return pose
 }
 const title=titleCamera(city.getCameraPose())
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -390,7 +424,7 @@ document.addEventListener('mouseup',e=>{
 document.addEventListener('mousedown',e=>{
  if((e.button!==0&&e.button!==2)||!canGrapple()||grapple.anchor)return
  e.preventDefault()
- if(!grapple.fire(eye,target,e.button===2)){
+ if(!grapple.fire(eye,grappleTarget(),e.button===2)){
    swingMiss=e.button===2
    missUntil=performance.now()+900
    return
@@ -444,6 +478,10 @@ window.onkeydown=e=>{
    navigation.expand(true)
    online.send()
    return
+ }
+ if(!driving.car&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+   if(e.code==='KeyQ'){follow.toggle();nextProbe=0;return}
+   if(e.code==='KeyX'){follow.swap();nextProbe=0;return}
  }
  if(e.code==='KeyG')rush.toggle(pos,!!driving.car)
  if(e.code==='KeyP')meter.hidden=!meter.hidden
@@ -659,9 +697,10 @@ function frame(elapsed){
    runner.update(dt,pos,vel,yaw,pitch+transition.pitch+impact.motion.pitch,climbing,boost>0,
      handClearance,Math.max(transition.crouch,impact.motion.crouch),online.gesture,online.time,!!grapple.anchor,move)
    cable.update(runner.wrist,grapple.anchor)
-   pose=playerPose()
+   pose=playerPose(dt)
    updateAim()
  }
+ updateShadow()
  if(!transition.active){
    rush.update(pos,yaw,now,!!driving.car)
    districtPanel.hidden=!!rush.target

@@ -11,26 +11,14 @@ function avatar(scene,id,vehicles){
   const tag=nameplate(scene,id)
   const body=createRunner(scene)
   const cable=createCable(scene)
-  const helmet=new T.Group()
-  const shell=new T.Mesh(new T.SphereGeometry(.15,14,10),
-    new T.MeshBasicMaterial({color:0x304361}))
-  shell.scale.set(.9,1.12,1)
-  const visor=new T.Mesh(new T.BoxGeometry(.235,.054,.105),
-    new T.MeshBasicMaterial())
-  visor.position.z=-.095
-  helmet.add(shell,visor)
-  body.root.getObjectByName('Torso').add(helmet)
-  helmet.position.set(0,.645,-.065)
+  body.exterior(true)
   const pos=new T.Vector3(),velocity=new T.Vector3(),target=new T.Vector3()
   let yaw=0,suit
   function draw(dt,p,eye,time){
     if(suit!==(p.suit??0)){
       suit=p.suit??0
       body.setSuit(suit)
-      const {shell:paint,neon}=palette(suit)
-      shell.material.color.set(paint)
-      visor.material.color.set(neon).multiplyScalar(2)
-      tag.tint(neon)
+      tag.tint(palette(suit).neon)
     }
     target.set(p.x,p.y,p.z)
     const distance=target.distanceTo(eye)
@@ -48,7 +36,6 @@ function avatar(scene,id,vehicles){
     if(Math.abs(velocity.y)<.25)velocity.y=0
     pos.lerp(target,k)
     yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*k
-    helmet.rotation.x=p.pitch*.65
     tag.update(p.name,pos,distance,2.02)
     body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.gesture,time,!!p.anchor,{
       sliding:p.flags&4,hanging:p.flags&8,side:p.flags&16?1:p.flags&32?-1:0

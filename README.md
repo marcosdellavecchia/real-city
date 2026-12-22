@@ -28,6 +28,8 @@ Press **B** and choose **1** Wave, **2** Salute, **3** Cheer or **4** Dance. You
 
 ## Controls
 
+Press **Q** on foot to switch between first person (default) and third person. Press **X** in third person to swap shoulders. The browser remembers the selected view. In tight spaces the camera moves closer, switching temporarily to first person if necessary. Grapples still launch from the runner, so cover can block a shot.
+
 Move with WASD or the arrow keys and aim with the mouse. If mouse capture is unavailable, drag to look. Aim at a wall or rooftop within 125 metres and hold the left mouse button to grapple. Release early to carry momentum into another grapple, or keep holding to land automatically. Shift sprints. Press Space twice for a double jump, or keep moving into a wall with Space held to scale it. Away from vehicles, E dashes in the direction you face, including midair. Escape toggles the menu and R returns to the starting rooftop. At the city boundary you can move along the edge or turn back. Respawn is manual.
 
 Follow the numbered street signs through Perps, Crypto, Liquidity, RWA and Oracles. Each rooftop illustrates a market concept, from the funding clock above the candlestick chart to the miniature real estate portfolio at Token Towers. All market visuals are decorative and use no live prices.

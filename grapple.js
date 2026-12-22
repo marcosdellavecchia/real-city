@@ -21,6 +21,11 @@ export function createGrapple(solids){
     }
     return nearest
   }
+  function sight(camera,ray,eye,out){
+    const hit=cast(camera,ray,grappleRange+5)
+    if(hit&&probe.subVectors(hit.point,eye).dot(ray)>.05)return out.copy(hit.point)
+    return out.copy(camera).addScaledVector(ray,grappleRange+5)
+  }
   function aim(eye,target){
     direction.subVectors(target,eye).normalize()
     const hit=cast(eye,direction,grappleRange)
@@ -122,7 +127,7 @@ export function createGrapple(solids){
     vel.copy(delta).setLength(speed)
     return true
   }
-  return {fire,pull,release,blocked,canAim:(eye,target)=>!anchor&&!!aim(eye,target),get swinging(){return rope>0},get anchor(){return anchor}}
+  return {sight,fire,pull,release,blocked,canAim:(eye,target)=>!anchor&&!!aim(eye,target),get swinging(){return rope>0},get anchor(){return anchor}}
 }
 
 export function createCable(scene){

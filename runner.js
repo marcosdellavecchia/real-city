@@ -126,6 +126,49 @@ export function createRunner(scene){
       box(shell,s*.153,.048,-.067,.079,.114,.107)
     }
   }))
+  // The close camera sits inside the helmet. Attach the exterior only
+  // when viewed from outside, including on network avatars.
+  const helmet=new T.Mesh(shape((box,taper)=>{
+    taper(rubber,-.133,.093,.10,.105)
+    taper(shell,.02,.119,.135,.203,1.13)
+    taper(edge,.124,.085,.119,.042,1.1)
+    box(rubber,0,.018,-.104,.237,.104,.129,-.08)
+    box(cyan,0,.029,-.17,.206,.032,.012,-.08)
+    box(ice,0,.041,-.177,.123,.008,.008)
+    box(shell,0,-.079,-.116,.152,.057,.056,.2)
+    box(rubber,0,.005,.137,.18,.072,.03)
+    box(cyan,0,.014,.154,.148,.012,.011)
+    for(const s of [-1,1]){
+      box(shell,.122*s,-.004,.008,.047,.122,.131)
+      box(rubber,.145*s,.002,.018,.012,.083,.077)
+      box(cyan,.151*s,.01,.018,.008,.014,.063)
+      box(edge,.057*s,.137,0,.024,.019,.154)
+    }
+  }),material)
+  helmet.name='Helmet'
+  helmet.position.set(0,.648,-.045)
+  const pack=new T.Mesh(shape((box,taper)=>{
+    taper(rubber,.493,.133,.166,.076,.87)
+    for(const s of [-1,1]){
+      box(shell,s*.157,.393,.093,.122,.17,.108,.07,0,s*.16)
+      box(edge,s*.16,.424,.154,.09,.042,.019,0,0,s*.16)
+      box(cyan,s*.15,.375,.153,.106,.013,.016,0,0,s*.24)
+      box(rubber,s*.109,.252,.119,.057,.204,.075)
+      box(shell,s*.111,.252,.153,.042,.183,.042)
+      box(cyan,s*.056,.332,.186,.113,.021,.019,0,0,s*.56)
+      box(ice,s*.056,.289,.186,.113,.011,.014,0,0,s*.56)
+      box(edge,s*.133,.072,.087,.086,.082,.089)
+    }
+    box(rubber,0,.278,.148,.174,.281,.063)
+    box(shell,0,.196,.179,.119,.091,.022)
+    for(let i=0;i<3;i++)box(cyan,0,.176+i*.021,.194,.065,.008,.012)
+  }),material)
+  pack.name='Backplate'
+  function exterior(visible){
+    if(visible===!!helmet.parent)return
+    if(visible)body.add(helmet,pack)
+    else body.remove(helmet,pack)
+  }
   const sides=[-1,1].map(s=>{
     const upper=bone('Sleeve',.32,(box,taper)=>{
       taper(fabric,-.15,.079,.057,.35)
@@ -173,10 +216,10 @@ export function createRunner(scene){
   const localVel=new V(),up=new V(0,1,0)
   const motion={step:false,eyeY:0}
   let time,phase,run,drive,air,climb,dash,previousY,impact,landingAge
-  let lateral,forward,turn,lastYaw,rise,lead,reel,hang,slide,wall
+  let lateral,forward,turn,lastYaw,rise,lead,reel,hang,slide,wall,bank
   function reset(){
     time=phase=run=drive=air=climb=dash=impact=previousY=0
-    lateral=forward=turn=rise=landingAge=reel=hang=slide=wall=0
+    lateral=forward=turn=rise=landingAge=reel=hang=slide=wall=bank=0
     lastYaw=undefined
     lead=1
     motion.eyeY=0
@@ -241,12 +284,15 @@ export function createRunner(scene){
     body.position.set(shift,waist+breath*.36,.18)
     body.rotation.x=lerp(-.08-.11*drive-.13*dash-.16*load-.24*crouch,.36,lookDown)
     body.rotation.y=.34*beat*dance-Math.sin(phase-.14)*.108*drive-.052*turn+.045*climb*Math.sin(phase)
-    body.rotation.z=-lean+shift*.57-.16*wall
+    bank=damp(bank,clamp(turn*.047*run,-.18,.18),10,dt)
+    body.rotation.z=-lean+shift*.57-.16*wall+bank
+    helmet.rotation.set(clamp(pitch*.64-body.rotation.x*.64,-.75,.77),
+      .045*turn-.54*body.rotation.y,-.56*body.rotation.z,'YXZ')
     for(const {s,upper,forearm,hand,thigh,shin,boot} of sides){
       const stride=s*Math.sin(phase), swingPhase=s*Math.cos(phase)
       const lift=Math.max(0,swingPhase+.12*stride)
       const push=Math.max(0,-stride)*lift
-      const tuck=air*(.143+.065*s*lead+.066*rise)
+      const tuck=air*(.143+.065*s*lead+.066*rise)+.09*reel*(1+s*lead*.5)
       hip.set(s*.101+shift,waist+s*shift*.4,.152-.045*stride*drive)
       foot.set(s*.126+stride*run*lateral*.097+s*.047*crouch,
         .1+run*(.15*lift*lift+.055*push)+tuck+climb*(.15+.12*stride),
@@ -335,7 +381,7 @@ export function createRunner(scene){
     const neon=colors.neon===palette(0).neon?cyan:new T.Color(colors.neon).multiplyScalar(3.1)
     const tint={shell:new T.Color(colors.shell),fabric:new T.Color(colors.fabric),neon,
       ice:neon===cyan?ice:neon.clone().lerp(new T.Color(1,1,1),.35)}
-    for(const {geometry} of root.children){
+    for(const {geometry} of [...root.children,helmet,pack]){
       const {bands,shading}=geometry.userData
       const attr=geometry.attributes.color
       for(const {slot,start,end} of bands){
@@ -345,5 +391,5 @@ export function createRunner(scene){
       attr.needsUpdate=true
     }
   }
-  return {root,update,reset,motion,setSuit,wrist:sides[1].hand}
+  return {root,update,reset,motion,setSuit,exterior,wrist:sides[1].hand}
 }
