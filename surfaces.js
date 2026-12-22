@@ -25,7 +25,7 @@ export const surfaceFinish=`
   float wet = texture2D(uSurfaceNoise, groundUV / 520.0).r + wear * .27;
   float paving = uStreetMix * (1.0 - smoothstep(20.0, 80.0, length(cameraPosition - vDarkWorld)));
   float road = paving * (1.0 - smoothstep(.2, 2.0, abs(vDarkWorld.y)));
-  float water = smoothstep(.56, .73, wet) * road;
+  float water = max(smoothstep(.56, .73, wet),uWetness*.78) * road;
   roughnessFactor = mix(roughnessFactor, .23, water);
   metalnessFactor = mix(metalnessFactor, .22, water);
 `
@@ -53,4 +53,29 @@ export const surfaceDetail=`
   float roofFinish = horizontal * paving * smoothstep(.5, 2.0, vDarkWorld.y);
   float hardware = screw * (1.0 - smoothstep(.009,.028,fp.y));
   outgoingLight *= 1.0 + roofFinish * (.14 * max(lip.x,lip.y) - .47 * max(seams.x,seams.y) - .54 * hardware);
+`
+
+// Project the reflected sightline to lamp height and sample the same
+// light map as the diffuse pass, including any knocked-down fixtures.
+export const rainFinish=`
+  float film = uWetness * horizontal * paving;
+  if(film > .001){
+    vec2 cell = groundUV * 1.45;
+    vec2 seed = textureLod(uSurfaceNoise,(floor(cell)+.5)/256.,0.).rr;
+    seed.y = fract(seed.x * 37.13);
+    float age = fract(uRainTime * 1.5 + seed.x * 13.);
+    float ring = length(fract(cell)-.34-.32*seed);
+    float ripple = (1.-smoothstep(.009,.038,abs(ring-.31*age)))*(1.-age);
+    ripple *= 1.-smoothstep(4.,13.,distanceToEye);
+    float puddle = smoothstep(.29,.68,wet);
+    float fresnel = .14+.86*grazing*grazing;
+    vec2 rayXZ = -viewToEye.xz/max(.12,viewToEye.y);
+    vec2 wobble = vec2(wear,grit)*vec2(.88,.61)+ripple*.22;
+    vec2 reflectedUV = groundUV+rayXZ*(5.8+wear*.8)+wobble;
+    float lamp = textureLod(uStreetMap,reflectedUV/600.+.5,0.).r;
+    vec3 shine = vec3(.065,.16,.38)*fresnel;
+    shine += vec3(.88,.72,.58)*lamp*lamp*road;
+    outgoingLight *= 1.-film*(.16+.18*puddle+.23*road);
+    outgoingLight += film*((.35+.84*puddle)*shine+vec3(.10,.29,.46)*ripple);
+  }
 `

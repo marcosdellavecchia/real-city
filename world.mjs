@@ -137,7 +137,7 @@ export function createWorld(solids){
     p.anchor=Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&
       Math.hypot(a[0]-x,a[1]-y,a[2]-z)<=grappleRange+3?a:undefined
     p.pos.set(x,y,z)
-    p.yaw=yaw;p.pitch=pitch;p.flags=flags&3
+    p.yaw=yaw;p.pitch=pitch;p.flags=flags&63
     if(msg.action==='enter'&&Number.isInteger(msg.vehicle)){
       const car=vehicles[msg.vehicle]
       if(!car||car.driven||p.drive.candidate(p.pos)!==car)return
@@ -187,7 +187,9 @@ export function createWorld(solids){
       if(v.claimed)p.claimedCars.add(i)
       if(p.initialized&&!released&&!v.driven&&!v.claimed&&(p.pos.x-v.x)**2+(p.pos.z-v.z)**2>200**2)return
       cars.push([i,round(v.x),round(v.y??0),round(v.z),Math.round(v.yaw*1000)/1000,
-        +!!v.claimed,+!!v.driven,+!!v.skidding,+!!v.waiting])
+        +!!v.claimed,+!!v.driven,+!!v.skidding,+!!v.waiting,
+        ...(v.driven||v.nose||v.tail?[Math.round((v.suspension?.pitch||0)*1000),
+          Math.round((v.suspension?.bank||0)*1000),round(v.nose||0),round(v.tail||0)]:[])])
     })
     const {speed,exiting,blocked}=p.drive
     const state={time,id:p.id,people,cars,speed,exiting,blocked,bump:p.bump,

@@ -173,17 +173,21 @@ export function createRunner(scene){
   const localVel=new V(),up=new V(0,1,0)
   const motion={step:false,eyeY:0}
   let time,phase,run,drive,air,climb,dash,previousY,impact,landingAge
-  let lateral,forward,turn,lastYaw,rise,lead,reel
+  let lateral,forward,turn,lastYaw,rise,lead,reel,hang,slide,wall
   function reset(){
     time=phase=run=drive=air=climb=dash=impact=previousY=0
-    lateral=forward=turn=rise=landingAge=reel=0
+    lateral=forward=turn=rise=landingAge=reel=hang=slide=wall=0
     lastYaw=undefined
     lead=1
     motion.eyeY=0
     motion.step=false
   }
   reset()
-  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,gesture=null,serverTime=0,grappling=false){
+  function update(dt,pos,velocity,yaw,pitch,climbing,boosting,clearance,crouch=0,gesture=null,serverTime=0,grappling=false,move=null){
+    hang=damp(hang,move?.hanging?1:0,19,dt)
+    slide=damp(slide,move?.sliding?1:0,17,dt)
+    wall=damp(wall,move?.side||0,14,dt)
+    crouch=Math.max(crouch,slide)
     root.visible=true
     root.position.copy(pos)
     root.rotation.y=yaw
@@ -191,7 +195,7 @@ export function createRunner(scene){
     localVel.copy(velocity).applyAxisAngle(up,-yaw)
     const speed=Math.hypot(localVel.x,localVel.z)
     reel=damp(reel,grappling?1:0,20,dt)
-    const grounded=!grappling&&!climbing&&velocity.y===0
+    const grounded=!move?.hanging&&!move?.sliding&&!grappling&&!climbing&&velocity.y===0
     // Let the knees compress over the first 80 ms of contact, then rebound.
     if(grounded&&previousY< -4){
       impact=Math.min(1,-previousY/22)
@@ -237,7 +241,7 @@ export function createRunner(scene){
     body.position.set(shift,waist+breath*.36,.18)
     body.rotation.x=lerp(-.08-.11*drive-.13*dash-.16*load-.24*crouch,.36,lookDown)
     body.rotation.y=.34*beat*dance-Math.sin(phase-.14)*.108*drive-.052*turn+.045*climb*Math.sin(phase)
-    body.rotation.z=-lean+shift*.57
+    body.rotation.z=-lean+shift*.57-.16*wall
     for(const {s,upper,forearm,hand,thigh,shin,boot} of sides){
       const stride=s*Math.sin(phase), swingPhase=s*Math.cos(phase)
       const lift=Math.max(0,swingPhase+.12*stride)
@@ -247,6 +251,8 @@ export function createRunner(scene){
       foot.set(s*.126+stride*run*lateral*.097+s*.047*crouch,
         .1+run*(.15*lift*lift+.055*push)+tuck+climb*(.15+.12*stride),
         -.06-stride*run*forward*.242-tuck*.68-climb*.16+.155*s*crouch)
+      foot.lerp(target.set(s*.15,.105,s===1?-.56:-.29),slide)
+      foot.lerp(target.set(s*.14,.27+.09*s,-.23),hang)
       limb(thigh,shin,hip,foot,hint.set(s*.17,0,-1),.437,.431)
       boot.position.copy(foot)
       boot.rotation.set(run*lift*(.28*stride-.17)-air*(.22+.15*rise),
@@ -302,6 +308,8 @@ export function createRunner(scene){
         }
       }
       if(s===1)wrist.lerp(target.set(.24,1.48+.52*Math.sin(pitch),-.58*Math.cos(pitch)),reel)
+      wrist.lerp(target.set(s*.22,1.76,-.35),hang)
+      if(s*wall>0)wrist.lerp(target.set(s*.48,1.42,-.31),Math.abs(wall))
       const room=clearance(wrist)
       const brace=Math.max(climb,clamp((.2-wrist.z-room)/.16,0,1))
       wrist.z=Math.max(wrist.z,-room+.197-.134*brace)

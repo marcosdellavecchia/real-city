@@ -1,3 +1,4 @@
+import {chassisMaterial} from './chassis.js'
 import {cityEdge} from './perimeter.js'
 import {routes,lane} from './routes.js'
 import {advanceFleet} from './traffic.js'
@@ -10,7 +11,7 @@ import * as T from 'three'
 // Build a single vertex-coloured mesh per moving part, shared by all instances.
 // Face shading keeps the small details readable in the Midnight colour grade.
 export function model(draw) {
-  const positions=[], colors=[]
+  const positions=[], colors=[],wheels=[]
   function add(g,x,y,z,color,angle=0){
     g.rotateY(angle).translate(x,y,z)
     const {position,normal}=g.attributes, tint=new T.Color(color)
@@ -25,10 +26,17 @@ export function model(draw) {
   const disc=(x,y,z,r,h,c,wheel=false)=>{
     const g=new T.CylinderGeometry(r,r,h,16)
     if(wheel)g.rotateX(Math.PI/2)
+    const start=positions.length/3
     add(g,x,y,z,c)
+    if(wheel)wheels.push([start,positions.length/3])
   }
   draw(box,disc,add)
   const geometry=new T.BufferGeometry()
+  if(wheels.length){
+    const mask=new Float32Array(positions.length/3)
+    for(const [start,end] of wheels)mask.fill(1,start,end)
+    geometry.setAttribute('wheel',new T.BufferAttribute(mask,1))
+  }
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   return geometry
@@ -100,7 +108,7 @@ function flatRoofs(solids){
   return sites
 }
 
-export function installCityLife(scene,solids,sites=[]){
+export function installCityLife(scene,solids,sites=[],wet={value:0}){
   const material=new T.MeshBasicMaterial({vertexColors:true})
   const dummy=new T.Object3D()
   function batch(name,geometry,count,mat=material){
@@ -139,7 +147,13 @@ export function installCityLife(scene,solids,sites=[]){
 
   const air=airTraffic(scene,model,batch,place,roofs)
   const {fleet,parked,vehicles}=createFleet()
-  const bodies=styles.map((_,i)=>batch('Traffic '+i,vehicle(model,i),vehicles.filter(v=>v.type===i).length))
+  const chassis=chassisMaterial()
+  const bodies=styles.map((_,i)=>{
+    const count=vehicles.filter(v=>v.type===i).length
+    const geometry=vehicle(model,i)
+    geometry.setAttribute('chassis',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage))
+    return batch('Traffic '+i,geometry,count,chassis)
+  })
   const distant=batch('Distant traffic',model(box=>{
     box(0,.56,0,4.36,.72,1.92,0x48618c)
     box(-.31,1.12,0,2.47,.53,1.54,0x13243c)
@@ -147,18 +161,44 @@ export function installCityLife(scene,solids,sites=[]){
     box(2.21,.59,0,.08,.13,1.62,ice)
   }),vehicles.length)
   const updateTrails=installTrails(scene,vehicles,lane)
-  const glow=batch('Headlight reflections',new T.PlaneGeometry(12,4).rotateX(-Math.PI/2),vehicles.length,
+  const glow=batch('Headlight reflections',new T.PlaneGeometry(14,12).rotateX(-Math.PI/2),vehicles.length,
     new T.ShaderMaterial({
       transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      vertexShader:`varying vec2 v; varying vec3 tint;
-        void main(){v=uv;tint=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 v; varying vec3 tint;
+      uniforms:{uWetness:wet},
+      vertexShader:`
+        varying vec3 tint,world;
+        varying vec2 local,eyeOffset;
         void main(){
-          float x=v.x*12.-6., z=abs(v.y-.5)*4.;
+          tint=instanceColor;
+          vec4 point=instanceMatrix*vec4(position,1.);
+          world=point.xyz;
+          local=position.xz;
+          vec3 toEye=cameraPosition-instanceMatrix[3].xyz;
+          eyeOffset=vec2(dot(toEye,instanceMatrix[0].xyz),dot(toEye,instanceMatrix[2].xyz));
+          gl_Position=projectionMatrix*modelViewMatrix*point;
+        }`,
+      fragmentShader:`
+        uniform float uWetness;
+        varying vec3 tint,world;
+        varying vec2 local,eyeOffset;
+        void main(){
+          float x=local.x,z=abs(local.y);
           float beam=exp(-.24*(x-2.)*(x-2.)-2.*z*z);
           float tail=exp(-1.2*(x+3.)*(x+3.)-4.*z*z);
           float sill=exp(-.65*x*x-5.*(z-.87)*(z-.87));
-          gl_FragColor=vec4(vec3(.24,.46,.78)*beam+tint*(.16*tail+.085*sill),1.);
+          vec3 light=vec3(.24,.46,.78)*beam+tint*(.16*tail+.085*sill);
+          if(uWetness>0.){
+            // Project the trim toward the viewer, keeping the streak inside
+            // the footprint of this vehicle's existing light pass.
+            float breakup=fract(sin(dot(floor(world.xz*vec2(32.,23.)),vec2(17.1,81.7)))*423.7);
+            vec2 dir=eyeOffset/max(length(eyeOffset),1.);
+            vec2 streak=dir*min(3.6,length(eyeOffset)*.58/max(.6,cameraPosition.y-world.y));
+            vec2 p=abs(local-streak*(.76+.4*breakup));
+            float strip=exp(-5.*pow(abs(p.y-.93),2.))*(1.-smoothstep(1.4,2.25,p.x));
+            float lamp=exp(-3.*pow(abs(p.x-2.15),2.)-7.*pow(abs(p.y-.73),2.));
+            light+=uWetness*(tint*strip*.26+vec3(.54,.78,1.)*lamp)*(.3+.7*breakup);
+          }
+          gl_FragColor=vec4(light*(1.-smoothstep(5.2,7.,abs(x)))*(1.-smoothstep(4.6,6.,z)),1.);
         }`
     }))
   const lights=styles.map(s=>new T.Color(...s.light))
@@ -244,8 +284,11 @@ export function installCityLife(scene,solids,sites=[]){
       }
       const body=bodies[type]
       car.slot=body.count++
-      place(body,car.slot,x,y+.025,z,yaw,tilt,roll)
-      if(car.driven||car.motion||(car.road&&!car.claimed)){
+      car.pitch=T.MathUtils.damp(car.pitch||0,car.pitchTarget||0,22,dt)
+      car.bank=T.MathUtils.damp(car.bank||0,car.bankTarget||0,22,dt)
+      body.geometry.attributes.chassis.setXYZW(car.slot,car.pitch+tilt,car.bank+roll,car.nose||0,car.tail||0)
+      place(body,car.slot,x,y+.025,z,yaw)
+      if(wet.value>0||car.driven||car.motion||(car.road&&!car.claimed)){
         glow.setColorAt(glow.count,lights[type])
         place(glow,glow.count++,x,y+.09,z,yaw)
       }
@@ -257,6 +300,7 @@ export function installCityLife(scene,solids,sites=[]){
       m.visible=m.count>0
       if(m.visible)m.instanceMatrix.needsUpdate=true
     }
+    for(const body of bodies)if(body.count)body.geometry.attributes.chassis.needsUpdate=true
     if(glow.instanceColor)glow.instanceColor.needsUpdate=true
   }
   update(0)

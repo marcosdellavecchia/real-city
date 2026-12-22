@@ -1,12 +1,12 @@
 import * as T from 'three'
 import {grappleRange} from './protocol.js'
 
-const up=new T.Vector3(0,1,0),down=new T.Vector3(0,-1,0)
+const zero=new T.Vector3(),up=new T.Vector3(0,1,0),down=new T.Vector3(0,-1,0)
 export function createGrapple(solids){
   const ray=new T.Raycaster(),direction=new T.Vector3(),normal=new T.Vector3()
   const probe=new T.Vector3(),goal=new T.Vector3(),delta=new T.Vector3()
   ray.firstHitOnly=true
-  let anchor=null,age=0,stuck=0,best=Infinity
+  let rope=0,anchor=null,age=0,stuck=0,best=Infinity
   function cast(origin,dir,length){
     ray.set(origin,dir)
     ray.far=length
@@ -53,25 +53,49 @@ export function createGrapple(solids){
     if(goal.distanceTo(eye)<2.3)return false
     return point
   }
-  function fire(eye,target){
+  function fire(eye,target,swing=false){
     const point=aim(eye,target)
     if(!point)return false
+    if(swing&&point.y<eye.y+1)return false
+    rope=swing?point.distanceTo(eye):0
     anchor=point.toArray()
     age=stuck=0
     best=Infinity
     return true
   }
-  function release(){anchor=null}
+  function release(){anchor=null;rope=0}
+  // Constrain only the outward radial velocity. Gravity and player input
+  // accelerate the tangent, and a slack rope cannot push the player.
+  function swingStep(dt,pos,vel,wish){
+    delta.fromArray(anchor).sub(pos)
+    delta.y-=1.65
+    const distance=delta.length()
+    if(distance<.1){release();return false}
+    delta.divideScalar(distance)
+    if(!age){
+      vel.addScaledVector(delta,8)
+      vel.y=Math.max(vel.y,6)
+    }
+    age+=dt
+    vel.y-=32*dt
+    vel.addScaledVector(wish,dt*16)
+    const radial=vel.dot(delta)
+    const correction=Math.min(24,(distance-rope)/dt)
+    if(radial<correction)vel.addScaledVector(delta,correction-radial)
+    vel.clampLength(0,54)
+    return true
+  }
   function blocked(dt,pos){
     // A trim panel can overhang the wall between the probe points.
     // Climb it in small steps, subject to the normal ceiling check.
-    if(!anchor||pos.y<goal.y-1||goal.y>=Math.min(340,anchor[1]+6))return
+    if(rope||!anchor||pos.y<goal.y-1||goal.y>=Math.min(340,anchor[1]+6))return
     if(Math.hypot(pos.x-goal.x,pos.z-goal.z)>4)return
     goal.y+=dt*12
   }
   // Supply velocity only. Normal movement resolves walls, ceilings and floors.
-  function pull(dt,pos,vel){
+  function pull(dt,pos,vel,wish=zero){
     if(!anchor)return false
+    if(rope)return swingStep(dt,pos,vel,wish)
     age+=dt
     delta.subVectors(goal,pos)
     const distance=delta.length()
@@ -98,7 +122,7 @@ export function createGrapple(solids){
     vel.copy(delta).setLength(speed)
     return true
   }
-  return {fire,pull,release,blocked,canAim:(eye,target)=>!anchor&&!!aim(eye,target),get anchor(){return anchor}}
+  return {fire,pull,release,blocked,canAim:(eye,target)=>!anchor&&!!aim(eye,target),get swinging(){return rope>0},get anchor(){return anchor}}
 }
 
 export function createCable(scene){

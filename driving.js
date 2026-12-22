@@ -1,3 +1,4 @@
+import {dent,suspension} from './chassis.js'
 import {insideRoad} from './perimeter.js'
 import {length,width,contact,collide,overlap,velocity} from './collisions.js'
 export {overlap} from './collisions.js'
@@ -159,6 +160,12 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
       b.motion=other
       moving.add(b)
     }
+    if(!world?.preview){
+      for(const v of [a,b]){
+        const front=(hit.x-v.x)*Math.cos(v.yaw)-(hit.z-v.z)*Math.sin(v.yaw)>0
+        dent(v,closing,front)
+      }
+    }
     const severity=Math.min(1,hit.force/18)
     if(closing>2){
       for(const v of [a,b]){
@@ -313,16 +320,20 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     const boost=held('ShiftLeft')||held('ShiftRight')
     const top=car.type===6?27:car.type===3||car.type===4?38:33
     const limit=boost?top*1.35:top
+    const before=speed,initialYaw=car.yaw
     const count=Math.ceil(dt*144)
     for(let i=0;i<count;i++){
       const h=dt/count
       if(!world&&moving.size)stepTraffic(h)
-      const goal=brake?0:throttle<0?-11:throttle*limit
-      const rate=exiting?61:brake?35:!throttle?6:throttle*speed<0?29:boost?21:14
+      // Throttle plus handbrake keeps the rear loose through the corner.
+      // Straight handbraking and automatic exit braking retain full force.
+      const drift=brake&&!exiting&&turn&&throttle>0&&speed>9&&car.type!==4
+      const goal=drift?Math.min(speed,17):brake?0:throttle<0?-11:throttle*limit
+      const rate=exiting?61:drift?10:brake?35:!throttle?6:throttle*speed<0?29:boost?21:14
       speed+=clamp(goal-speed,-h*rate,h*rate)
       steer=damp(steer,turn,9,h)
-      const spin=steer*clamp(speed/5,-1,1)*(brake?2.68:2.01)/(1+Math.abs(speed)*.024)
-      slip=damp(slip,spin*Math.min(1,Math.abs(speed)/14)*(brake ? .34:.055),brake?6:10,h)
+      const spin=steer*clamp(speed/5,-1,1)*(drift?3.02:brake?2.68:2.01)/(1+Math.abs(speed)*.024)
+      slip=damp(slip,spin*Math.min(1,Math.abs(speed)/14)*(drift ? .43:brake ? .34:.055),drift?5:brake?6:Math.abs(slip)>.18?4:10,h)
       lateral*=Math.exp(-h*(brake?7:4.2))
       spinOut*=Math.exp(-h*3.6)
       const angle=car.yaw-slip
@@ -337,7 +348,14 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
       }
     }
     if(!world&&moving.size)settleTraffic(dt)
-    car.skidding=Math.abs(lateral)>2.8||Math.abs(spinOut)>.65||(brake&&Math.abs(speed)>8)
+    if(!world?.preview&&dt>0){
+      suspension(car,speed,(car.yaw-initialYaw)/dt,dt)
+      if(impact>8&&cooldown===0){
+        dent(car,impact,before>=0)
+        cooldown=.24
+      }
+    }
+    car.skidding=Math.abs(slip)>.22||Math.abs(lateral)>2.8||Math.abs(spinOut)>.65||(brake&&Math.abs(speed)>8)
     const front=Math.cos(car.yaw)*length(car)*.6,side=-Math.sin(car.yaw)*length(car)*.6
     const groundY=(floor(car.x+front,car.z+side)+floor(car.x-front,car.z-side))*.5
     car.y=damp(car.y??0,groundY,26,dt)
@@ -382,7 +400,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     eye.x+=s*kickSide*recoil*.36
     eye.z+=c*kickSide*recoil*.36
     eye.y+=recoil*.24
-    return {position:eye.toArray(),target:target.toArray(),fov:69+11*rush+recoil*3}
+    return {position:eye.toArray(),target:target.toArray(),fov:69+11*rush+(reduced?0:4*Math.min(1,Math.abs(slip)*1.6))+recoil*3}
   }
   function status(){
     if(exiting)return 'STOPPING'
@@ -418,6 +436,7 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     },
     follow(dt,state,localSpeed=state.speed){
       speed=localSpeed
+      slip=state.drive?.slip??0
       exiting=state.exiting
       blocked=state.blocked
       kick*=Math.exp(-dt*8)
@@ -425,6 +444,6 @@ export function createDriving(vehicles,solids,onCrash=()=>{},world=null){
     },
     shake(strength){kick=Math.min(1,strength/18)},
     get exiting(){return exiting},get blocked(){return blocked},
-    get car(){return car},get speed(){return speed},get impact(){return impact}
+    get drift(){return speed>8&&Math.abs(slip)>.22},get car(){return car},get speed(){return speed},get impact(){return impact}
   }
 }

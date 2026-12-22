@@ -41,7 +41,10 @@ export function installCrossings(scene,solids){
     const [matrix,len]=span(...pair.map(p=>new T.Vector3(...p)))
     const count=Math.ceil(len/3.5)
     solid(matrix,0,-.16,0,3.36,.32,len)
-    glass.push(new T.PlaneGeometry(2.42,len).rotateX(-Math.PI/2).applyMatrix4(matrix))
+    const pane=new T.PlaneGeometry(2.42,len).rotateX(-Math.PI/2).applyMatrix4(matrix)
+    const uv=pane.attributes.uv
+    for(let i=0;i<uv.count;i++)uv.setY(i,(1-uv.getY(i))*len)
+    glass.push(pane)
     frames.push(model(box=>{
       // Bearing blocks seat the raised span on the existing roof at each end.
       for(const z of [-1,1]){
@@ -93,9 +96,28 @@ export function installCrossings(scene,solids){
   }))
   const structure=new T.Mesh(mergeGeometries(frames),trim)
   structure.name='Skybridge frames and Skyrail platform'
-  const panels=new T.Mesh(mergeGeometries(glass),new T.MeshBasicMaterial({
-    color:0x438dca,side:T.DoubleSide,transparent:true,opacity:.31,depthWrite:false
+  const panels=new T.Mesh(mergeGeometries(glass),new T.ShaderMaterial({
+    side:T.DoubleSide,transparent:true,depthWrite:false,
+    uniforms:{phase:{value:0}},
+    vertexShader:`
+      varying vec2 lane;
+      void main(){
+        lane=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 lane;
+      uniform float phase;
+      void main(){
+        float edge=abs(lane.x-.5)*2.;
+        float pulse=pow(.5+.5*cos(lane.y*.785398-phase),8.);
+        float halo=pow(edge,5.)*(.4+.6*pulse);
+        float line=1.-smoothstep(.005,.023,abs(edge-.82));
+        vec3 tint=vec3(.045,.24,.57)+vec3(.03,.84,1.6)*(halo+line);
+        gl_FragColor=vec4(tint,.31+.36*halo+.3*line);
+      }`
   }))
   panels.name='Skybridge glass'
   scene.add(structure,panels)
+  return dt=>{const phase=panels.material.uniforms.phase;phase.value=(phase.value+dt*4)%(Math.PI*2)}
 }

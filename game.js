@@ -1,3 +1,6 @@
+import {createNavigator} from './navigator.js'
+import {createParkour} from './parkour.js'
+import {installRush,launchLane} from './rush.js'
 import {createCable,createGrapple} from './grapple.js'
 import {createSocial} from './social.js'
 import {cleanName,gestureDuration} from './protocol.js'
@@ -67,11 +70,19 @@ const party=partyEnabled?installParty(landmarks):null
 document.querySelector('.stage-credit').hidden=!partyEnabled
 partyColliders(venueSolids)
 streetSolids.push(...venueSolids)
-const life=installCityLife(city.scene,solids,districts.sites)
+const life=installCityLife(city.scene,solids,districts.sites,city.weather.wet)
 solids.push(...districtSolids,...venueSolids)
 installSigns(landmarks,solids,districts.sites)
 const districtPanel=document.querySelector('#district')
+const rush=installRush(landmarks,districts.sites.find(site=>site.id==='perps'),finish=>mix?.discover(finish))
 const guide=exploration(districts.sites,districtPanel,showDiscovery)
+const navigation=createNavigator(streetSolids,districts.sites,guide,rush)
+const [speedLabel,altitudeLabel,actionLabel]=hud.children
+function instruments(speed,altitude,action){
+ const values=[String(Math.round(Math.abs(speed)*3.6)),altitude,action]
+ for(const [i,node] of [speedLabel,altitudeLabel,actionLabel].entries())
+   if(node.textContent!==values[i])node.textContent=values[i]
+}
 function showDiscovery(site,count,total){
  const complete=count===total
  const card=document.querySelector('#discovery').content.firstElementChild.cloneNode(true)
@@ -95,7 +106,7 @@ function showDiscovery(site,count,total){
 }
 const pos=new V(-46,300,-264),vel=new V(),origin=new V()
 pos.y-=cast(pos,down,310)
-installCrossings(landmarks,solids)
+const lightBridges=installCrossings(landmarks,solids)
 const grapple=createGrapple(solids),cable=createCable(city.scene)
 const reticle=document.querySelector('body > i')
 let missUntil=0,nextProbe=0
@@ -110,10 +121,11 @@ function detach(){
  grapple.release()
  cable.update(null,null)
 }
+const parkour=createParkour(cast),move=parkour.state
 const runner=createRunner(city.scene)
 const wardrobe=outfitPicker(document.querySelector('#outfit'),runner)
 const suit=wardrobe.value
-let unlockUntil=0,stageOffset=0
+let unlockUntil=0,stageOffset=0,swingMiss=false
 const probe=new V(), direction=new V()
 function handClearance(wrist){
  probe.set(wrist.x,wrist.y,0).applyAxisAngle(up,yaw).add(pos)
@@ -127,6 +139,8 @@ const respawn=createRespawn()
 const visor=document.querySelector('#visor')
 function requestRespawn(){
  if(respawn.start(!!reducedMotion?.matches)){
+   rush.cancel()
+   parkour.reset()
    detach()
    impact.reset()
    ride.release()
@@ -136,6 +150,7 @@ function requestRespawn(){
 }
 function reset(){
  onFoot()
+ parkour.reset()
  climbing=false;fov=78
  pos.copy(spawn);vel.setScalar(0);yaw=Math.PI+.09;pitch=.18;jumps=dash=boost=0
 }
@@ -205,7 +220,7 @@ function updateSound(){
  mix.traffic(...life.trafficSound(eye,yaw))
  mix.drive(driving.car?driving.speed:null,held('Space')||driving.car?.skidding,
    held('KeyW')||held('ArrowUp')||held('KeyS')||held('ArrowDown'),driving.car?.type)
- mix.move(driving.car?Math.abs(driving.speed):vel.length(),!driving.car&&runner.motion.step,climbing,distance,pan)
+ mix.move(driving.car?Math.abs(driving.speed):vel.length(),!driving.car&&!move.sliding&&!move.hanging&&runner.motion.step,climbing,distance,pan)
 }
 
 // Keep the landing shot intact until the first launch. Pause freezes the flight.
@@ -238,9 +253,11 @@ nameInput.onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();button.click()}
 }
 function changedPlayer(player){
+ parkour.reset()
  detach()
  pickup=null
  if(player.car>=0){
+   rush.cancel()
    ride.release()
    enterVehicle(life.vehicles[player.car])
  }else{
@@ -274,10 +291,10 @@ button.onclick=()=>{
  try{
    online=connectCity({
      scene:city.scene,vehicles:life.vehicles,solids:streetSolids,keys,name,suit:suit(),change:changedPlayer,
-     receive:social.receive,menuOpen:()=>!menu.hidden,
+     receive:social.receive,menuOpen:()=>!menu.hidden||navigation.expanded,
      readAnchor:()=>grapple.anchor,
-     readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)],
-     crash,bump:speed=>mix?.crash(speed,0),
+     readPose:()=>[pos.x,pos.y,pos.z,yaw,pitch,+climbing+2*(boost>0)+4*move.sliding+8*move.hanging+16*(move.side===1)+32*(move.side===-1)],
+     crash,bump:speed=>{driving.shake(speed);mix?.crash(speed,0)},
      ready(self){
        stageOffset=online.state.stageOffset??0
        menu.inert=false
@@ -332,6 +349,7 @@ function cueTrain(time,blend=1){
  }
 }
 function openMenu(){
+ if(navigation.expanded)navigation.expand(false)
  social.close(false)
  if(!menu.hidden)return
  keys.clear()
@@ -346,7 +364,7 @@ document.onpointerlockchange=()=>{if(!document.pointerLockElement&&!social.activ
 window.onblur=openMenu
 window.addEventListener("pagehide",()=>online?.close())
 document.onmousemove=e=>{
- if(social.active)return
+ if(social.active||navigation.expanded)return
  if(!arrival&&!reducedMotion?.matches){
    title.point(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
    return
@@ -358,25 +376,27 @@ document.onmousemove=e=>{
  }
 }
 function canGrapple(){
- return menu.hidden&&flight>=duration&&!social.active&&!driving.car&&!respawn.state.active
+ return !navigation.expanded&&menu.hidden&&flight>=duration&&!social.active&&!driving.car&&!respawn.state.active
 }
 document.addEventListener('contextmenu',e=>{
  if(canGrapple())e.preventDefault()
 })
 document.addEventListener('mouseup',e=>{
- if(e.button!==0||!grapple.anchor)return
+ if(!grapple.anchor||e.button!==(grapple.swinging?2:0))return
+ boost=grapple.swinging ? .38:.15
  detach()
- boost=.15
  online.send()
 })
 document.addEventListener('mousedown',e=>{
- if(e.button!==0||!canGrapple()||grapple.anchor)return
+ if((e.button!==0&&e.button!==2)||!canGrapple()||grapple.anchor)return
  e.preventDefault()
- if(!grapple.fire(eye,target)){
+ if(!grapple.fire(eye,target,e.button===2)){
+   swingMiss=e.button===2
    missUntil=performance.now()+900
    return
  }
  missUntil=0
+ parkour.clear()
  ride.release()
  climbing=false
  boost=0
@@ -397,6 +417,16 @@ window.onkeydown=e=>{
    }
    return
  }
+ if(navigation.expanded){
+   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return
+   if(e.code==='KeyV'||e.code==='Escape')navigation.expand(false)
+   else if(/^Digit[1-5]$/.test(e.code)){
+     rush.cancel()
+     guide.select(districts.sites[Number(e.code.slice(-1))-1])
+     navigation.expand(false)
+   }
+   return
+ }
  if((social.active||flight>=duration&&!respawn.state.active)&&social.key(e))return
  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
  if(e.repeat)return
@@ -408,10 +438,29 @@ window.onkeydown=e=>{
  }
  if(e.code==='Escape')return openMenu()
  if(flight<duration||respawn.state.active)return
- if(e.code==='KeyF')guide.toggle(pos)
+ if(e.code==='KeyV'&&!e.metaKey&&!e.ctrlKey){
+   keys.clear()
+   detach()
+   navigation.expand(true)
+   online.send()
+   return
+ }
+ if(e.code==='KeyG')rush.toggle(pos,!!driving.car)
+ if(e.code==='KeyP')meter.hidden=!meter.hidden
+ if(e.code==='KeyF'&&!rush.target)guide.toggle(pos)
  if(e.code==='KeyR'){requestRespawn();return}
  if(driving.car){
    online.send(e.code==='KeyE'?'exit':undefined)
+   return
+ }
+ if(e.code==='KeyC'&&!grapple.anchor&&!ride.active&&boost<=0&&parkour.startSlide(vel)){
+   mix?.slide()
+   return
+ }
+ if(e.code==='Space'&&parkour.jump(vel)){
+   mix?.jump(true)
+   jumps=1
+   boost=vel.x||vel.z ? .22:0
    return
  }
  if(party&&e.code==='KeyE'&&atTerminal(pos)){
@@ -425,8 +474,8 @@ window.onkeydown=e=>{
    ride.release()
    vel.x+=city.params.train.speed*.68
  }
- if(e.code==='Space'&&jumps<2){mix?.jump(jumps===1);vel.y=14;jumps++}
- if(e.code==='KeyE'&&dash<=0){ride.release();mix?.dash();dash=1.3;boost=.19;vel.set(-42*Math.sin(yaw),Math.max(3,vel.y),-42*Math.cos(yaw))}
+ if(e.code==='Space'&&jumps<2){parkour.clear();mix?.jump(jumps===1);vel.y=14;jumps++}
+ if(e.code==='KeyE'&&dash<=0){parkour.clear();ride.release();mix?.dash();dash=1.3;boost=.19;vel.set(-42*Math.sin(yaw),Math.max(3,vel.y),-42*Math.cos(yaw))}
 }
 const axes=[new V(1,0,0),new V(-1,0,0),new V(0,0,1),new V(0,0,-1)]
 function samePavement(x,z){
@@ -435,24 +484,37 @@ function samePavement(x,z){
 }
 function step(dt){
  dash-=dt;boost-=dt
- const pulling=grapple.pull(dt,pos,vel)
  const right=(held('KeyD')||held('ArrowRight'))-(held('KeyA')||held('ArrowLeft'))
  const back=(held('KeyS')||held('ArrowDown'))-(held('KeyW')||held('ArrowUp'))
  const wish=new V(right,0,back).normalize().applyAxisAngle(up,yaw)
- wish.multiplyScalar(held('ShiftLeft')||held('ShiftRight')?24:14)
+ const sprint=held('ShiftLeft')||held('ShiftRight')
+ const pulling=grapple.pull(dt,pos,vel,wish)
+ const hanging=move.hanging
+ parkour.advance(dt,pos,vel,wish,sprint,!pulling&&boost<=0&&!ride.active&&menu.hidden&&!social.active,back===1)
+ move.grounded=false
+ if(move.hanging){
+   if(!hanging)mix?.grab()
+   return
+ }
+ if(rush.launching&&!right&&back===-1&&!pulling&&boost<=0&&!ride.active&&launchLane(pos,wish,vel)){
+   vel.y=9
+   jumps=1
+   mix?.jump(false)
+ }
+ wish.multiplyScalar(move.side?26:sprint?24:14)
  for(const a of ['x','z']){
- if(!pulling&&boost<=0)vel[a]+=(wish[a]-vel[a])*(1-Math.exp(-dt*12))
+ if(!pulling&&!move.sliding&&boost<=0)vel[a]+=(wish[a]-vel[a])*(1-Math.exp(-dt*12))
  const dir=axes[(a==='x'?0:2)+(vel[a]<0?1:0)]
  let gap=Infinity
  for(const h of [.38,1,1.72])gap=Math.min(gap,cast(origin.copy(pos).setY(pos.y+h),dir,1))
  if(gap<.36+Math.abs(vel[a])*dt){
  if(pulling)grapple.blocked(dt,pos)
- if(!pulling&&held('Space')&&wish.dot(dir)>0)climbing=true
+ if(!pulling&&!move.side&&!move.sliding&&held('Space')&&wish.dot(dir)>0)climbing=true
  vel[a]=0
  }else pos[a]+=vel[a]*dt
  }
  constrainRunner(pos,vel)
- if(!pulling)vel.y=climbing?18:vel.y-32*dt
+ if(!pulling)vel.y=climbing?18:vel.y-(move.side?5:32)*dt
  if(climbing)jumps=1
  if(vel.y>0&&cast(origin.copy(pos).setY(pos.y+1.65),up,.25+vel.y*dt)<Infinity)vel.y=0
  let ground=Math.max(0,pos.y+.34-cast(origin.copy(pos).setY(pos.y+.34),down,2))
@@ -462,6 +524,7 @@ function step(dt){
  if(pos.y<=ground&&vel.y<=0){
    const speed=-vel.y
    pos.y=ground;vel.y=0;jumps=0
+   parkour.land()
    if(speed>5){
      const weight=impact.strike(pos,speed,!ride.active&&ground<=.56?samePavement:null)
      mix?.land(speed,weight)
@@ -474,15 +537,19 @@ function travelStatus(){
  if(party&&atTerminal(pos))return 'E  /  OPEN REAL REFERRALS  ↗'
  if(performance.now()<unlockUntil)return 'FOUNDERS VIOLET UNLOCKED  ·  ESC / CUSTOMIZE SUIT'
  if(party&&onFloor(pos))return wardrobe.earned?'REAL  /  REFERRAL BETA  ·  LIVE':'B THEN 4  /  DANCE TO UNLOCK PARTY SUIT'
+ if(grapple.swinging)return 'SWING  /  RELEASE TO LAUNCH'
  if(grapple.anchor)return 'RELEASE TO DETACH'
- if(performance.now()<missUntil)return 'AIM AT A CLOSER ROOF OR WALL'
+ if(move.hanging)return 'LEDGE  /  SPACE UP  ·  S DROP'
+ if(move.side)return 'WALL RUN  /  SPACE TO KICK'
+ if(move.sliding)return 'SLIDE  /  SPACE TO JUMP'
+ if(performance.now()<missUntil)return swingMiss?'AIM AT A HIGHER EDGE':'AIM AT A CLOSER ROOF OR WALL'
  if(ride.active)return pos.x>245?'APPROACHING CITY EDGE':'SKYRAIL  ·  SPACE TO JUMP'
  if(Math.abs(pos.x+46)<10.5&&Math.abs(pos.z+172.45)<2.26&&Math.abs(pos.y-82)<.4){
    const wait=ride.arrival(pos,city.params.train.speed)
    return wait>0?'TRAIN IN '+wait+' S':'STEP ONTO TRAIN'
  }
  if(pickup)return pickup.road&&!pickup.claimed?'E  /  HIJACK':'E  /  DRIVE'
- return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'HOLD LEFT CLICK  /  GRAPPLE'
+ return climbing?'CLIMB':dash>0?'DASH '+dash.toFixed(1):'LMB  PULL   ·   RMB  SWING'
 }
 const viewer=new V(),forward=new V()
 function updateLife(dt,pose){
@@ -499,6 +566,8 @@ function updateLife(dt,pose){
    }
  }
 }
+const meter=document.querySelector('#meter')
+let sampleStart=0,frames=0
 function frame(elapsed){
  if(!arrival){
    const pose=title.advance(Math.min(elapsed,.1))
@@ -534,6 +603,16 @@ function frame(elapsed){
    }
    return
  }
+ const now=performance.now()
+ if(!meter.hidden){
+   if(!sampleStart)sampleStart=now
+   frames++
+   if(now-sampleStart>=1000){
+     meter.textContent=Math.round(frames*1000/(now-sampleStart))+' FPS'
+     sampleStart=now
+     frames=0
+   }
+ }else{sampleStart=frames=0}
  const dt=Math.min(.075,elapsed)
  const transition=respawn.advance(dt)
  if(transition.relocate){
@@ -562,7 +641,9 @@ function frame(elapsed){
  crashEffects.update(dt,life.vehicles)
  districts.update(dt)
  sanctuary.update(pos)
- if(!reducedMotion?.matches)city.advanceAtmosphere(dt)
+ city.weather.advance(dt,reducedMotion?.matches)
+ mix?.rain(city.weather.raining?(driving.car ? .36:1):0)
+ if(!reducedMotion?.matches){city.advanceAtmosphere(dt);lightBridges(dt)}
  let pose
  if(driving.car){
    const turbo=(held('ShiftLeft')||held('ShiftRight'))&&!held('Space')&&!driving.exiting
@@ -570,24 +651,30 @@ function frame(elapsed){
    pose=driving.camera(held('KeyC'),reducedMotion?.matches)
    eye.fromArray(pose.position)
    yaw=Math.atan2(eye.x-pose.target[0],eye.z-pose.target[2])
-   hud.textContent=driving.status()
+   const gear=driving.drift?'DRIFT':driving.speed<-.25?'REVERSE':turbo&&driving.speed>9?'BOOST':'DRIVE'
+   instruments(driving.speed,gear,driving.status().split('  /  ')[0])
  }else{
    fov+=(78+Math.min(15,vel.length()*.36)-fov)*Math.min(.075,elapsed)*9
    impact.update(dt,transition.active?0:-vel.y,reducedMotion?.matches)
    runner.update(dt,pos,vel,yaw,pitch+transition.pitch+impact.motion.pitch,climbing,boost>0,
-     handClearance,Math.max(transition.crouch,impact.motion.crouch),online.gesture,online.time,!!grapple.anchor)
+     handClearance,Math.max(transition.crouch,impact.motion.crouch),online.gesture,online.time,!!grapple.anchor,move)
    cable.update(runner.wrist,grapple.anchor)
    pose=playerPose()
    updateAim()
  }
- if(!transition.active)guide.update(dt,pos,yaw)
+ if(!transition.active){
+   rush.update(pos,yaw,now,!!driving.car)
+   districtPanel.hidden=!!rush.target
+   guide.update(dt,pos,yaw,navigation.guidance(pos,yaw,!!driving.car))
+ }
  updateLife(dt,pose)
  if(!driving.car){
    pickup=driving.candidate(pos)
    const speed=Math.hypot(vel.x+(ride.active?city.params.train.speed:0),vel.z)
-   hud.textContent=Math.round(speed*3.6)+' KM/H　 ↑ '+Math.round(pos.y)+' M　 '+travelStatus()
+   instruments(speed,'↑ '+Math.round(pos.y)+' M',travelStatus())
  }
  city.setCameraPose(pose)
+ if(menu.hidden)navigation.draw(now,pos,yaw,!!driving.car,online.state.people,online.state.id,life.parked)
  updateSound()
 }
 city.start()

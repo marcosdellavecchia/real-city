@@ -50,7 +50,9 @@ function avatar(scene,id,vehicles){
     yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*k
     helmet.rotation.x=p.pitch*.65
     tag.update(p.name,pos,distance,2.02)
-    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.gesture,time,!!p.anchor)
+    body.update(dt,pos,velocity,yaw,p.pitch,p.flags&1,p.flags&2,clear,0,p.gesture,time,!!p.anchor,{
+      sliding:p.flags&4,hanging:p.flags&8,side:p.flags&16?1:p.flags&32?-1:0
+    })
     cable.update(body.wrist,p.anchor)
   }
   function dispose(){
@@ -148,9 +150,12 @@ export function connectCity({scene,vehicles,solids,keys,name,suit,ready,closed,c
     for(const [name,yaw,speed] of state.fallen)props.get(name)?.knockDown(yaw,speed)
     for(const args of state.crashes)crash(...args)
     if(state.bump)bump(state.bump)
-    for(const [id,x,y,z,yaw,claimed,driven,skidding,waiting] of state.cars){
+    for(const [id,x,y,z,yaw,claimed,driven,skidding,waiting,pitch=0,bank=0,nose=0,tail=0] of state.cars){
       const v=vehicles[id]
       v.goal={x,y,z,yaw}
+      v.nose=nose;v.tail=tail
+      v.pitchTarget=driven?pitch/1000:0
+      v.bankTarget=driven?bank/1000:0
       if(first||v.driven!==!!driven||(id!==self.car||!state.drive)&&Math.hypot(x-v.x,z-v.z)>8)Object.assign(v,v.goal)
       v.claimed=!!claimed;v.driven=!!driven;v.skidding=!!skidding;v.waiting=!!waiting
     }

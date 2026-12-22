@@ -1,5 +1,5 @@
 import {neonShader,towerNeon,avenueNeon} from './neon.js'
-import {surfaceNoise,surfaceFinish,surfaceDetail} from './surfaces.js'
+import {surfaceNoise,surfaceFinish,surfaceDetail,rainFinish} from './surfaces.js'
 import {facadeShader,towerVertex} from './architecture.js'
 import {districts} from './districts.js'
 import {Color, DataTexture, LinearFilter, MathUtils, RedFormat, Vector3} from 'three'
@@ -88,7 +88,7 @@ const districtWindows=districts.map(({x,z,accent})=>{
   `
 }).join('')
 
-export function installStreetLighting(scene,phase={value:0},officeClock={value:0}) {
+export function installStreetLighting(scene,phase={value:0},officeClock={value:0},weather={wet:{value:0},time:{value:0}}) {
   const map = {value:streetMap(scene)}
   const noise = {value:surfaceNoise()}
   const amount = {value:0}
@@ -114,7 +114,11 @@ export function installStreetLighting(scene,phase={value:0},officeClock={value:0
       const paving=!tower && pavingMaterials.has(material)
       const avenue=paving&&streets.has(material)
       if(avenue)shader.uniforms.uNeonPhase=phase
-      if(paving)shader.uniforms.uSurfaceNoise=noise
+      if(paving){
+        shader.uniforms.uSurfaceNoise=noise
+        shader.uniforms.uWetness=weather.wet
+        shader.uniforms.uRainTime=weather.time
+      }
       if(tower){
         shader.uniforms.uOfficeClock=officeClock
         shader.vertexShader='varying float vTower; varying float vRoof;\n'+shader.vertexShader.replace(
@@ -131,7 +135,7 @@ export function installStreetLighting(scene,phase={value:0},officeClock={value:0
         uniform sampler2D uStreetMap;
         uniform float uStreetMix;
         ${tower ? 'vec3 cityWindowTint; vec3 cityWindowEmission;' : ''}
-        ${paving ? 'uniform sampler2D uSurfaceNoise;' : ''}
+        ${paving ? 'uniform sampler2D uSurfaceNoise; uniform float uWetness, uRainTime;' : ''}
         float streetLevel(float y) {
           return uStreetMix * (1.0 - smoothstep(3.0, 29.0, abs(y)));
         }
@@ -191,7 +195,7 @@ export function installStreetLighting(scene,phase={value:0},officeClock={value:0
           ${tower ? `
           outgoingLight = towerSurface(vDarkWorld, surface, normalize(cameraPosition - vDarkWorld),
             outgoingLight, cityWindowEmission, cityWindowTint, facadeMix);` : ''}
-          ${paving ? surfaceDetail : ''}
+          ${paving ? surfaceDetail+rainFinish : ''}
           ${tower ? towerNeon : avenue ? avenueNeon : ''}
           // Gentle aerial perspective separates overlapping distant towers.
           float hazeMix = .27 * uStreetMix * smoothstep(72.0, 400.0, distanceToEye);

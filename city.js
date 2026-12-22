@@ -1,8 +1,9 @@
+import {installWeather} from './weather.js'
 import {createTurbo} from './turbo.js'
 import {installSky} from './sky.js'
 import {createFlightLighting} from './arrival.js'
 import {fixedLights,installStreetLighting} from './street-lighting.js'
-import engine from './landing/real-city-option-1-x.js?v=22'
+import engine from './landing/real-city-option-1-x.js?v=21'
 import {validateLandingSettings} from './landing/option-1-x-background.js'
 import {mergeColorState} from './landing/color-state.js'
 
@@ -55,10 +56,11 @@ export async function loadCity(onFrame) {
   window.addEventListener('resize', () => city.resize(innerWidth, innerHeight))
   city.resize(innerWidth, innerHeight)
   city.setCameraPose(route.standardCamera)
-  const sky=installSky(city.scene)
+  const weather=city.weather=installWeather(city.scene)
+  const sky=installSky(city.scene,weather.wet)
   const neonPhase={value:0}
   const officeClock={value:0}
-  const streetLighting = installStreetLighting(city.scene,neonPhase,officeClock)
+  const streetLighting = installStreetLighting(city.scene,neonPhase,officeClock,weather)
   city.extinguish=streetLighting.extinguish
   city.advanceAtmosphere = dt => {
     neonPhase.value=(neonPhase.value+dt/6)%1

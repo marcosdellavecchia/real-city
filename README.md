@@ -45,3 +45,27 @@ Cars can cross low steps, sidewalks and plazas. Streetlights and railings fall o
 ## Link previews
 
 The build writes absolute canonical, Open Graph and X card URLs into dist/index.html. Vercel builds use VERCEL_PROJECT_PRODUCTION_URL, falling back to VERCEL_URL. To use a custom domain or another host, set SITE_URL to the full public origin (for example, https://game.example.com) before building. Local builds default to http://127.0.0.1:8090.
+
+## After Dark — Rooftop Rush
+
+Press **G** on foot to arm or cancel a local time trial. From the starting view, hold **W** to vault the vents and line up with the first gate. Steering sideways or turning away overrides the assist. Timing begins at the first gate. Sprint along the bridge, turn left toward the east span, double jump across the break, then jump off the far end toward Funding Clock. Follow the cyan gates in order. The timer keeps running in the menu. **R** cancels the run and returns to the roof. The best time is saved in this browser when storage is available. Press **P** to toggle the frame rate display during gameplay.
+
+## After Dark — Weather
+
+Each browser session begins clear. Every 3–5 minutes of dry gameplay there is a 30% chance of a 35–65 second shower. Pavement dries over several seconds. Reduced motion hides falling streaks and freezes the ripple animation. Rain audio follows the effects mix and softens while driving. Wet lighting uses approximate lamp, lane and vehicle reflections, without an extra camera pass.
+
+## Parkour
+
+Tap **C** on foot above 10 m/s to slide. Sprint parallel to a wall and jump to run along it for up to 1.3 seconds. Press **Space** during the run to kick away. Move toward a ledge on descent to catch it automatically, then press **Space** to mantle or **S** to drop. Hold the **right mouse button** on a higher anchor to swing, steer with movement keys and release to launch. Left click still pulls you to a roof.
+
+## City map and GPS
+
+Press **V** to open the north-up city map. Press **1–5** to pin a district rooftop, or **V** to close without changing your destination. Pinning a new destination cancels an active time trial. **F** clears a pin or toggles guidance to the closest undiscovered roof. Rooftop Rush temporarily overrides existing guidance until the run ends. The city clock and race timer continue while the map is open.
+
+The minimap rotates with the camera. White marks your position, pink dots show other players and gold squares mark parked vehicles. Solid mint lines lead to a nearby street approach, with a dashed bearing for the final climb. Above street level the dashed line points straight at the objective. Ground directions use an approximate three-metre grid of building footprints and traffic lanes. Moving traffic, individual posts and small barriers are not modeled.
+
+## Neon Circuit
+
+Enter a vehicle with **E** and press **G** to arm the street time trial. The first sports car faces the starting line, 31 metres east. Cross the amber gate heading east, follow the gold loop on the radar and cross the seven timed gates in order. Traffic stays live. After finishing, press **G** while “Continue lap” is visible to count the next lap from the previous crossing. Best times are local and separate from Rooftop Rush. Cancel with **G**, leave the car, reset, or select a new map destination to end the run.
+
+For a sustained drift, accelerate above 33 km/h in a car and hold **W + A or D + Space**. Release Space to regain grip. Straight handbraking and bike controls are unchanged. Body roll, pitch and impact deformation are visual. Front and rear damage is shared in the current city and clears when an abandoned vehicle is recovered.

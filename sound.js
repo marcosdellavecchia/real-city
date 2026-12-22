@@ -74,6 +74,7 @@ export function createMix(ctx) {
       stereo?.pan.setTargetAtTime(x,ctx.currentTime,.1)
     }
   }
+  const rain=ambience(3200),drizzle=ambience(860)
   const motor=ambience(210,true), tires=ambience(930,true)
   const wind=ambience(420), rail=ambience(115,true), wheels=ambience(1250,true)
   // A single reusable bed of overlapping vowel-like syllables. Generate it
@@ -192,6 +193,10 @@ export function createMix(ctx) {
   let next=ctx.currentTime+.04, tick=0
   return {
     party,
+    rain(level){
+      rain(.042*level)
+      drizzle(.038*level)
+    },
     schedule(until=ctx.currentTime+.3){
       if(next<ctx.currentTime)next=ctx.currentTime+.01
       while(next<until){
@@ -274,6 +279,14 @@ export function createMix(ctx) {
         tone(effects,at,'sine',f,sustain,.12,f,.012)
         tone(effects,at,'triangle',f*.501,sustain*.75,.048,f*.5,.018)
       })
+    },
+    slide(){
+      noise(effects,ctx.currentTime,680,.67,.23,.04)
+      noise(effects,ctx.currentTime,2600,.39,.08,.025)
+    },
+    grab(){
+      play('gear',.38,.8)
+      noise(effects,ctx.currentTime,410,.12,.19)
     },
     jump(second){
       const t=ctx.currentTime

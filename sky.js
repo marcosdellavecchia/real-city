@@ -38,7 +38,7 @@ export function cloudField(){
 export const nightShader=`
   varying vec3 vSkyRay;
   uniform sampler2D uWeather;
-  uniform float uSkyTime, uSkyBlend;
+  uniform float uSkyTime, uSkyBlend, uCloudCover;
 
   vec3 starHash(vec2 cell){
     vec3 p=fract(cell.xyx*vec3(.1031,.11369,.13787));
@@ -111,23 +111,23 @@ export const nightShader=`
     vec2 high=plane*vec2(.29,.51)+drift*.0031;
     float cirrus=texture2D(uWeather,high).r;
     float density=texture2D(uWeather,low).r+.29*(cirrus-.5);
-    float cover=smoothstep(.41,.68,density)*smoothstep(.01,.17,h);
+    float cover=smoothstep(.41,.68,density+.15*uCloudCover)*smoothstep(.01,.17,h);
     float light=texture2D(uWeather,low+(.17*moon.xz/(moon.y+.115)-plane*.17)*.06).r;
     float rim=clamp((density-light)*4.0,0.0,1.0);
     vec3 cloud=vec3(.026,.061,.149)+vec3(.082,.132,.22)*(rim+.66*horizon);
     cloud+=vec3(.2,.39,.68)*aureole*(.62+rim);
-    sky=mix(sky,cloud,cover*(.83-.31*disc));
+    sky=mix(sky,cloud,cover*(.83-.31*disc+.14*uCloudCover));
     return mix(vec3(.007,.017,.054),sky,smoothstep(-.18,.02,ray.y));
   }
 `
 
 // Reuse the landing sphere and its original title shader. Passing a world
 // direction keeps the moon stationary as the player turns, climbs or dashes.
-export function installSky(scene){
+export function installSky(scene,cover={value:0}){
   const material=scene.children.find(m=>m.isMesh&&m.material.uniforms?.uHorizon&&m.material.uniforms.uTop)?.material
   if(!material)return
   const time={value:0},blend={value:0}
-  Object.assign(material.uniforms,{uWeather:{value:cloudField()},uSkyTime:time,uSkyBlend:blend})
+  Object.assign(material.uniforms,{uCloudCover:cover,uWeather:{value:cloudField()},uSkyTime:time,uSkyBlend:blend})
   material.vertexShader='varying vec3 vSkyRay;\n'+material.vertexShader.replace('void main(){',`
     void main(){
       vSkyRay=(modelMatrix*vec4(position,1.0)).xyz-cameraPosition;

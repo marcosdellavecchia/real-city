@@ -152,6 +152,7 @@ body:has(main:not([hidden])) #rush{display:none}
 body:has(main:not([hidden])) #visor{display:none}
 @media(prefers-reduced-motion:reduce){#visor::before,#visor::after{display:none}}
 body:not(.started) b{display:none}
+#bindings{width:min(700px,calc(100vw - 28px))}
 .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;
   font:500 14px/1.4 system-ui,sans-serif;letter-spacing:0;color:#e2efff}
 .controls h3{font-family:monospace}
@@ -199,10 +200,86 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
   color:#f0f8ff;font:600 14px system-ui;letter-spacing:0}
 #social button:hover,#social button:focus-visible{background:#224e87}
 @media(max-width:1050px){body.driving #social{bottom:calc(5% + 118px)}}
+#race,#meter{position:absolute;pointer-events:none;left:4%;top:5%;font:700 11px/1.5 monospace;
+  letter-spacing:.13em;color:#87fff2;background:linear-gradient(105deg,#041327f5,#071732cb);
+  border-left:3px solid #5affec;padding:12px 18px;text-transform:uppercase}
+#race strong,#race small{display:block}
+#race strong{font:700 18px/1.7 Arial,sans-serif;color:white;letter-spacing:.01em;text-transform:none;white-space:pre}
+#race small{color:#c3dcff;font-size:10px}
+#meter{top:auto;bottom:22%;padding:5px 9px}
+body.arriving :is(#race,#meter),body:has(main:not([hidden])) :is(#race,#meter){display:none}
+@media(max-width:980px){#race{top:18%;padding:7px 10px}#race strong{font-size:15px}}
+output{display:grid;grid-template-columns:auto 1fr;gap:5px 22px;align-items:center;padding:10px 16px;
+  background:linear-gradient(102deg,#05122cf5,#041128b3);border-color:#74ffdf;border-width:2px;pointer-events:none}
+output strong{font:italic 800 32px/.98 Arial,sans-serif;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+output strong:after{content:" KM/H";font:700 10px monospace;color:#99c5ec;letter-spacing:1px}
+output span{color:#a6ffe9;text-align:right;font-size:12px}
+output small{grid-column:1/-1;font-size:10px;letter-spacing:1.35px}
+#social{bottom:calc(5% + 86px)}
+#meter{bottom:auto;top:calc(5% + 96px)}
+#audio{bottom:auto;padding:6px 10px;font-size:10px;top:calc(5% + 42px);height:fit-content}
+#navmap{--diameter:clamp(148px,min(16vw,26vh),226px);position:absolute;right:4%;bottom:5%;
+  width:var(--diameter);pointer-events:none;text-align:center;color:#d6eeff}
+#navmap canvas{width:100%;height:auto;border-radius:50%;border:2px solid #92c9ff88;
+  box-sizing:border-box;box-shadow:0 0 0 4px #021129a8,0 6px 30px #0006}
+#navmap footer{display:inline-block;margin-top:9px;background:#051329de;padding:5px 10px;
+  font-size:10px;letter-spacing:1.4px;border-bottom:1px solid #6db5e599}
+#navmap:not(.expanded) div,.arriving #navmap,body:has(main:not([hidden])) #navmap{display:none}
+#navmap.expanded{position:fixed;inset:0;display:grid;grid-template-columns:min(63vw,78vh,740px) min(29vw,320px);
+  place-content:center;gap:0 24px;align-items:center;width:auto;z-index:4;background:#020b1bef}
+#navmap.expanded canvas{border-radius:3px;border:1px solid #78cfff66}
+#navmap.expanded footer{grid-column:1/-1;justify-self:center;font-size:0}
+#navmap.expanded footer:before{content:"V      CLOSE MAP";white-space:pre;font-size:11px}
+#navmap div{text-align:left}
+#navmap header{font:800 21px Arial,sans-serif;letter-spacing:1px}
+#navmap header span,#navmap .legend span{color:#67ffdf}
+#navmap ol{list-style:none;margin:18px 0;padding:0}
+#navmap li{display:flex;align-items:center;gap:12px;padding:12px 8px;border-left:2px solid var(--pin);
+  background:#13284a99;margin-top:5px;font:600 15px system-ui;letter-spacing:0}
+#navmap li.selected{background:#185359}
+#navmap li small{font:600 10px monospace;color:var(--pin);letter-spacing:1.5px;text-transform:uppercase;display:block;margin-top:3px}
+#navmap li span{margin-left:auto;white-space:nowrap;color:#bfdbff;font:600 12px monospace}
+#navmap p{font:500 13px/1.5 system-ui;letter-spacing:.2px;color:#bdd5f4}
+#navmap .legend{color:#f597fe}
+#navmap .legend em{color:#ffca79;font-style:normal}
+#district[hidden]{display:none}
+#district{max-width:42vw}
+@media(max-width:1100px){#district{max-width:38vw;font-size:10px;letter-spacing:1px}}
+@media(max-width:740px){#district{max-width:88vw}}
+body.driving:not(:has(main:not([hidden]))) #driveTips{bottom:5%;max-width:42vw;font-size:11px;padding:8px;gap:5px 11px}
+@media(max-width:1050px){
+ #driveTips,body.driving:not(:has(main:not([hidden]))) #driveTips{display:none}
+ #meter{top:auto;bottom:36%}
+ #navmap.expanded{grid-template-columns:55vw 37vw;gap:0 12px}
+ #navmap li{padding:7px;gap:6px;font-size:13px}
+}
+@media(max-width:740px){
+ #navmap{--diameter:118px}
+ output{max-width:49vw;gap:5px 10px}
+ #navmap.expanded{grid-template-columns:min(80vw,43vh);overflow:auto;align-content:start;padding:16px}
+ #navmap.expanded div{margin-top:12px}
+ #navmap li{padding:4px 8px}
+ #navmap header,#navmap li small,#navmap .legend{display:none}
+ #navmap ol{margin:0}
+ #online{top:2%;font-size:9px}
+ #audio{display:none}
+ #district{top:10%;font-size:10px}
+ #race{top:21%}
+}
+body.driving #race{border-left-color:#ffbc62;color:#ffd99f}
+body.driving #race small{color:#ffe3bf}
 </style>
 <script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","three-mesh-bvh":"./node_modules/three-mesh-bvh/build/index.module.js"}}</script>
 </head>
-<body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><output></output><span id="online" hidden></span><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
+<body class="arriving"><div id="rush" hidden aria-hidden="true"></div><div id="visor" hidden aria-hidden="true"></div><aside hidden id="race"><span></span><strong></strong><small></small></aside><span id="meter" hidden>FPS</span><output><strong>0</strong><span></span><small></small></output>
+<aside id="navmap" aria-label="City navigation">
+  <canvas aria-label="City map"></canvas>
+  <div><header>REAL CITY <span> / MAP</span></header><ol></ol>
+    <p>Choose 1–5 to navigate. This replaces the current route.</p>
+    <p class="legend">● Player　 <span>━ GPS</span>　 <em>▪ Parked</em>　 ✓ Visited</p>
+  </div>
+  <footer>V　 CITY MAP</footer>
+</aside><span id="online" hidden></span><span id="district"></span><span id="audio">M  /  Music + FX</span><i></i>
 <aside id="social" aria-label="City chat and emotes">
   <div role="log" aria-label="City messages" aria-live="polite"></div>
   <small>T  Chat     B  Emotes</small>
@@ -266,6 +343,12 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
         <div class="binding">Move<kbd>WASD / ↑←↓→</kbd></div>
         <div class="binding">Look<kbd>Mouse</kbd></div>
         <div class="binding">Grapple<kbd>Hold left click</kbd></div>
+        <div class="binding">Swing<kbd>Hold right click</kbd></div>
+        <div class="binding">Slide at speed<kbd>C</kbd></div>
+        <div class="binding">Wall run<kbd>Shift + jump along wall</kbd></div>
+        <div class="binding">Kick off wall<kbd>Space</kbd></div>
+        <div class="binding">Grab ledge<kbd>Move into edge</kbd></div>
+        <div class="binding">Climb up / drop<kbd>Space / S</kbd></div>
         <div class="binding">Sprint<kbd>Shift</kbd></div>
         <div class="binding">Jump twice<kbd>Space ×2</kbd></div>
         <div class="binding">Climb<kbd>Hold Space</kbd></div>
@@ -276,6 +359,8 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
         <div class="binding">Drive or reverse<kbd>W / S</kbd></div>
         <div class="binding">Steer<kbd>A / D</kbd></div>
         <div class="binding">Turbo<kbd>Shift</kbd></div>
+        <div class="binding">Neon Circuit<kbd>G</kbd></div>
+        <div class="binding">Drift<kbd>W + A/D + Space</kbd></div>
         <div class="binding">Handbrake<kbd>Space</kbd></div>
         <div class="binding">Look back<kbd>C</kbd></div>
       </section>
@@ -284,6 +369,9 @@ body.arriving #online,body:has(main:not([hidden])) #online{display:none}
         <div class="binding">Emotes<kbd>B</kbd></div>
       </section>
       <section><h3>GAME</h3>
+        <div class="binding">Rooftop Rush<kbd>G</kbd></div>
+        <div class="binding">Frame rate<kbd>P</kbd></div>
+        <div class="binding">City map<kbd>V</kbd></div>
         <div class="binding">Guide<kbd>F</kbd></div>
         <div class="binding">Respawn<kbd>R</kbd></div>
         <div class="binding">Sound<kbd>M</kbd></div>

@@ -270,16 +270,17 @@ export function exploration(sites,panel,onDiscover){
       if(saved.includes(site.id)||saved.includes(site.legacy))visited.add(site.id)
     }
   }catch{} // Private browsing can disable storage.
-  let district,remaining=0,notice='',guide=false,goal
+  let district,remaining=0,notice='',guide=false,goal,pinned=false
   function choose(pos){
     goal=closest(pos,sites.filter(site=>!visited.has(site.id)))
   }
   function toggle(pos){
+    pinned=false
     guide=!guide
     if(guide)choose(pos)
     remaining=0
   }
-  function update(dt,pos,yaw){
+  function update(dt,pos,yaw,streetHint){
     remaining-=dt
     const nearest=closest(pos,sites)
     // A small buffer keeps the title from flickering at a district boundary.
@@ -295,12 +296,17 @@ export function exploration(sites,panel,onDiscover){
       try{localStorage.setItem(saveKey,JSON.stringify([...visited]))}catch{}
       notice=nearest.place+'  /  DISCOVERED   ·   '+visited.size+' OF '+sites.length
       remaining=onDiscover?0:4
-      if(guide)choose(pos)
+      if(guide&&!pinned)choose(pos)
       onDiscover?.(nearest,visited.size,sites.length)
+    }
+    if(pinned&&distance(pos,goal)<5&&Math.abs(pos.y-goal.y)<2){
+      pinned=guide=false
+      goal=null
     }
     let text=remaining>0?notice:''
     if(guide&&remaining<=0){
       if(!goal)text='ALL ROOFTOPS DISCOVERED   ·   F  HIDE'
+      else if(streetHint)text=streetHint
       else{
         const dx=goal.x-pos.x,dz=goal.z-pos.z
         const angle=Math.atan2(dx,-dz)+yaw
@@ -311,5 +317,10 @@ export function exploration(sites,panel,onDiscover){
     }
     if(panel.textContent!==text)panel.textContent=text
   }
-  return {update,toggle,visited}
+  function select(site){
+    remaining=0
+    pinned=guide=true
+    goal=site
+  }
+  return {update,toggle,visited,select,get target(){return guide?goal:null}}
 }

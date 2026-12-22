@@ -11,7 +11,7 @@ function recover(car,vehicles,viewers,time){
   const target=car.home?{...car.home,type:car.type}:pointAt(car,time)
   if(viewers.some(p=>distance2(car,p)<125**2||distance2(target,p)<125**2))return
   if(vehicles.some(v=>v!==car&&(car.home?overlap(target,v):distance2(target,v)<81)))return
-  Object.assign(car,target,{claimed:false,y:0,waiting:false,stillSince:undefined})
+  Object.assign(car,target,{claimed:false,y:0,nose:0,tail:0,suspension:null,waiting:false,stillSince:undefined})
 }
 
 // A smooth lane change, a straight section beside the obstacle, then

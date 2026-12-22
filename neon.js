@@ -63,6 +63,11 @@ export const avenueNeon=`
       vec3 blue = vec3(.008,.23,1.8);
       vec3 edgeLight = neonTube(d,.065,roadPixel,blue);
       edgeLight += blue * water * .31 * exp2(-d * 1.3);
+      // Mirror the roadside strip in broken bands across the wet lane.
+      float mirrorZ=laneZ-.46*viewToEye.z/max(.075,viewToEye.y)+wear*.48+grit*.28;
+      float spread=abs(abs(mirrorZ)-7.94);
+      edgeLight += vec3(.025,.56,2.1)*uWetness*(.52+wet)*
+                   (.63*exp2(-spread*2.8)+.13*exp2(-spread*.54));
       outgoingLight += streetFade * ends * edgeLight * (.82 + pulse * vec3(.55,1.3,.36));
     }`).join('')}
   }
